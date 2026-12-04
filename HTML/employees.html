@@ -1,0 +1,132 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إدارة الموظفين</title>
+    <link rel="stylesheet" href="../CSS/employees.css">
+</head>
+<body onload="initEmployees()">
+
+    <main class="container">
+
+        <header class="page-header">
+            <div>
+                <h1>إدارة الموظفين</h1>
+                <p>إضافة وتعديل وعرض بيانات الموظفين</p>
+            </div>
+            <button type="button" id="newEmployeeBtn" class="button primary">
+                موظف جديد
+            </button>
+        </header>
+
+        <section class="panel">
+            <div class="section-header">
+                <h2>بيانات الموظف</h2>
+                <span id="formMode">إضافة موظف جديد</span>
+            </div>
+
+            <form id="employeeForm">
+
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="employeeCode">كود الموظف *</label>
+                        <input type="text" id="employeeCode" required>
+                    </div>
+
+                    <div class="field">
+                        <label for="employeeName">اسم الموظف *</label>
+                        <input type="text" id="employeeName" required>
+                    </div>
+
+                    <div class="field">
+                        <label for="hourlyRate">سعر الساعة *</label>
+                        <input type="number" id="hourlyRate" min="0" step="0.01" required>
+                    </div>
+                </div>
+
+                <div class="section-divider">
+                    <h3>صور البطاقة الشخصية</h3>
+                    <p>الصور اختيارية ويمكن إضافتها أو تعديلها لاحقًا.</p>
+                </div>
+
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="nationalIDFront">صورة وجه البطاقة</label>
+                        <input type="url" id="nationalIDFront" placeholder="رابط مشاركة الصورة">
+                        <img id="frontPreview" class="image-preview" alt="وجه البطاقة">
+                        <button type="button" class="button secondary remove-image" data-image="nationalIDFront">
+                            حذف الرابط
+                        </button>
+                    </div>
+
+                    <div class="field">
+                        <label for="nationalIDBack">صورة ظهر البطاقة</label>
+                        <input type="url" id="nationalIDBack" placeholder="رابط مشاركة الصورة">
+                        <img id="backPreview" class="image-preview" alt="ظهر البطاقة">
+                        <button type="button" class="button secondary remove-image" data-image="nationalIDBack">
+                            حذف الرابط
+                        </button>
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" id="saveBtn" class="button primary">
+                        حفظ الموظف
+                    </button>
+                    <button type="button" id="cancelBtn" class="button secondary">
+                        إلغاء
+                    </button>
+                </div>
+
+            </form>
+        </section>
+
+        <section class="panel">
+
+            <div class="section-header">
+                <div>
+                    <h2>الموظفون المسجلون</h2>
+                    <span id="employeeCount">0 موظف</span>
+                </div>
+
+                <button type="button" id="refreshBtn" class="button secondary">
+                    تحديث القائمة
+                </button>
+            </div>
+
+            <div class="search-box">
+                <input type="search" id="searchInput" placeholder="ابحث بكود الموظف أو الاسم...">
+            </div>
+
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>الكود</th>
+                            <th>اسم الموظف</th>
+                            <th>سعر الساعة</th>
+                            <th>وجه البطاقة</th>
+                            <th>ظهر البطاقة</th>
+                            <th>الإجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody id="employeesTable">
+                        <tr>
+                            <td colspan="6" class="empty-message">جاري تحميل البيانات...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+        </section>
+
+        <div id="message" class="message"></div>
+
+    </main>
+
+    <script src="../JavaScript/employees.js"></script>
+    <script> initEmployees();</script>
+</body>
+</html>
