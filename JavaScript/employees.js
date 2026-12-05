@@ -45,25 +45,21 @@ async function apiRequest(action, data = {}, id = "") {
     }
     if (action === "delete") payload.id = id;
 
-    const response = await fetch(config.API_URL, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify(payload)
-    });
+const response = await fetch(config.API_URL, {
+    method: "POST",
+    headers: {
+        "Content-Type": "application/json"
+    },
+    body: JSON.stringify(payload)
+});
 
-    if (!response.ok) {
-        throw new Error("فشل الاتصال بالخادم");
-    }
+const result = await response.json();
 
-    const result = await response.json();
+if (!response.ok || !result.success) {
+    throw new Error(result.error || "فشل الاتصال بالخادم");
+}
 
-    if (!result.success) {
-        throw new Error(result.error || "حدث خطأ");
-    }
-
-    return result.data;
+return result.data;
 }
 
 function getDriveImageUrl(link) {
