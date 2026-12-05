@@ -49,13 +49,15 @@ async function apiRequest(action, data = {}, id = "") {
     return result.data;
 }
 
-function getDriveImageUrl(link) {
-    const match = String(link || "").match(/(?:\/d\/|id=)([a-zA-Z0-9_-]+)/);
-    return match
-        ? "https://drive.google.com/uc?export=view&id=" + match[1]
-        : link;
-}
+function getDriveImageUrl(url) {
+    if (!url) return "";
 
+    const match = url.match(/[-\w]{25,}/);
+
+    return match
+        ? `https://drive.google.com/thumbnail?id=${match[0]}&sz=w1000`
+        : url;
+}
 function openImage(url) {
     document.getElementById("modalImage").src = getDriveImageUrl(url);
     document.getElementById("imageModal").style.display = "flex";
