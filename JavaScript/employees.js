@@ -1,7 +1,7 @@
 
 function getConfig() {
     return {
-        API_URL: "PUT_YOUR_GOOGLE_APPS_SCRIPT_URL_HERE",
+        API_URL: "https://script.google.com/macros/s/AKfycbykgy5m641RiO2D3BnUXlHn8TCxF8je0mMRMB6pCLEnG5zb_ajkJGrFp9Lf-P2_3f8v/exec",
         TABLE: "Employees"
     };
 }
