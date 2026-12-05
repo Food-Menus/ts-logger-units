@@ -1,0 +1,106 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TS / LOGGER - Fingerprints</title>
+    <link rel="stylesheet" href="fingerprints_up.css">
+</head>
+<body>
+
+    <main class="container">
+
+        <header class="header">
+            <div>
+                <span class="brand">TECHNO SCIENCE</span>
+                <h1>إدارة البصمات</h1>
+                <p>رفع ملفات الحضور والانصراف ومنع تكرار السجلات</p>
+            </div>
+            <span class="system-badge">TS / LOGGER</span>
+        </header>
+
+        <section class="panel upload-panel">
+            <h2>رفع ملف البصمات</h2>
+
+            <label for="csvFile" class="upload-area">
+                <span class="upload-icon">↑</span>
+                <strong>اختر ملف CSV</strong>
+                <span>اضغط هنا لاختيار ملف البصمات من جهازك</span>
+                <input type="file" id="csvFile" accept=".csv,text/csv">
+            </label>
+
+            <div id="fileName" class="file-name">
+                لم يتم اختيار ملف حتى الآن
+            </div>
+
+            <button id="analyzeBtn" class="btn btn-primary" disabled>
+                تحليل الملف
+            </button>
+        </section>
+
+        <section class="stats-grid">
+            <div class="stat-card">
+                <span>إجمالي سجلات الملف</span>
+                <strong id="totalCount">0</strong>
+            </div>
+
+            <div class="stat-card">
+                <span>سجلات جديدة</span>
+                <strong id="newCount" class="success-text">0</strong>
+            </div>
+
+            <div class="stat-card">
+                <span>سجلات مكررة</span>
+                <strong id="duplicateCount" class="warning-text">0</strong>
+            </div>
+
+            <div class="stat-card">
+                <span>سجلات غير صالحة</span>
+                <strong id="invalidCount" class="danger-text">0</strong>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="section-heading">
+                <div>
+                    <h2>معاينة السجلات الجديدة</h2>
+                    <p>السجلات التي سيتم إرسالها إلى Google Sheets</p>
+                </div>
+                <span id="analysisStatus" class="status">في انتظار التحليل</span>
+            </div>
+
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>رقم الموظف</th>
+                            <th>اسم الموظف</th>
+                            <th>التاريخ</th>
+                            <th>الوقت</th>
+                            <th>نوع الحركة</th>
+                            <th>IP الجهاز</th>
+                        </tr>
+                    </thead>
+                    <tbody id="previewTable">
+                        <tr>
+                            <td colspan="6" class="empty">
+                                لا توجد بيانات للعرض
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <button id="saveBtn" class="btn btn-success" disabled>
+                حفظ البصمات الجديدة
+            </button>
+
+            <div id="message" class="message"></div>
+        </section>
+
+    </main>
+
+    <script src="fingerprints_up.js"></script>
+</body>
+</html>
