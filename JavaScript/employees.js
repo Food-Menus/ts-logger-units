@@ -1,7 +1,7 @@
 
 function getConfig() {
     return {
-        API_URL: "https://script.google.com/macros/s/AKfycbykgy5m641RiO2D3BnUXlHn8TCxF8je0mMRMB6pCLEnG5zb_ajkJGrFp9Lf-P2_3f8v/exec",
+        API_URL: "/api/employees",
         TABLE: "Employees"
     };
 }
@@ -47,6 +47,9 @@ async function apiRequest(action, data = {}, id = "") {
 
     const response = await fetch(config.API_URL, {
         method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
         body: JSON.stringify(payload)
     });
 
