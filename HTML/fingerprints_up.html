@@ -2,105 +2,166 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TS / LOGGER - Fingerprints</title>
-    <link rel="stylesheet" href="../CSS/fingerprints_up.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TS / LOGGER - Fingerprints</title>
+  <link rel="stylesheet" href="../CSS/fingerprints_up.css">
 </head>
 <body>
+<main class="container">
+  <header class="header">
+    <div>
+      <span class="brand">TECHNO SCIENCE</span>
+      <h1>إدارة البصمات</h1>
+      <p>رفع ومراجعة وإدارة سجلات الحضور والانصراف</p>
+    </div>
+    <span class="system-badge">TS / LOGGER</span>
+  </header>
 
-    <main class="container">
+  <section class="panel upload-panel">
+    <h2>رفع ملف البصمات</h2>
+    <label for="csvFile" class="upload-area">
+      <span class="upload-icon">↑</span>
+      <strong>اختر ملف CSV</strong>
+      <span>اضغط هنا لاختيار ملف البصمات من جهازك</span>
+      <input type="file" id="csvFile" accept=".csv,text/csv">
+    </label>
+    <div id="fileName" class="file-name">لم يتم اختيار ملف حتى الآن</div>
+    <button id="analyzeBtn" class="btn btn-primary" disabled>تحليل الملف</button>
+  </section>
 
-        <header class="header">
-            <div>
-                <span class="brand">TECHNO SCIENCE</span>
-                <h1>إدارة البصمات</h1>
-                <p>رفع ملفات الحضور والانصراف ومنع تكرار السجلات</p>
-            </div>
-            <span class="system-badge">TS / LOGGER</span>
-        </header>
+  <section class="stats-grid">
+    <div class="stat-card">
+      <span>إجمالي سجلات الملف</span>
+      <strong id="totalCount">0</strong>
+    </div>
+    <div class="stat-card">
+      <span>سجلات جديدة</span>
+      <strong id="newCount" class="success-text">0</strong>
+    </div>
+    <div class="stat-card">
+      <span>سجلات مكررة</span>
+      <strong id="duplicateCount" class="warning-text">0</strong>
+    </div>
+    <div class="stat-card">
+      <span>سجلات صحيحة</span>
+      <strong id="validCount">0</strong>
+    </div>
+    <div class="stat-card">
+      <span>سجلات غير صالحة</span>
+      <strong id="invalidCount" class="danger-text">0</strong>
+    </div>
+    <div class="stat-card">
+      <span>إجمالي المحفوظ في الشيت</span>
+      <strong id="sheetCount" class="primary-text">...</strong>
+    </div>
+  </section>
 
-        <section class="panel upload-panel">
-            <h2>رفع ملف البصمات</h2>
+  <section class="panel">
+    <div class="section-heading">
+      <div>
+        <h2>إضافة بصمة يدويًا</h2>
+        <p>أدخل بيانات البصمة ثم أضفها إلى قائمة المراجعة قبل الحفظ</p>
+      </div>
+    </div>
 
-            <label for="csvFile" class="upload-area">
-                <span class="upload-icon">↑</span>
-                <strong>اختر ملف CSV</strong>
-                <span>اضغط هنا لاختيار ملف البصمات من جهازك</span>
-                <input type="file" id="csvFile" accept=".csv,text/csv">
-            </label>
+    <form id="manualForm" class="manual-grid">
+      <label>
+        رقم الموظف
+        <input id="manualCode" required>
+      </label>
+      <label>
+        اسم الموظف
+        <input id="manualName" required>
+      </label>
+      <label>
+        التاريخ
+        <input id="manualDate" type="date" required>
+      </label>
+      <label>
+        الوقت
+        <input id="manualTime" type="time" step="1" required>
+      </label>
+      <label>
+        نوع الحركة
+        <input id="manualMovement" placeholder="حضور رقم 1" required>
+      </label>
+      <label>
+        IP الجهاز
+        <input id="manualIP" placeholder="192.168.1.150" required>
+      </label>
+      <div class="manual-actions">
+        <button class="btn btn-primary" type="submit">إضافة للمراجعة</button>
+      </div>
+    </form>
+  </section>
 
-            <div id="fileName" class="file-name">
-                لم يتم اختيار ملف حتى الآن
-            </div>
+  <section class="panel">
+    <div class="section-heading">
+      <div>
+        <h2>مراجعة السجلات</h2>
+        <p>يمكنك تعديل أي سجل قبل حفظه. سيتم تحديث حالة التكرار بعد التعديل.</p>
+      </div>
+      <span id="analysisStatus" class="status">في انتظار التحليل</span>
+    </div>
 
-            <button id="analyzeBtn" class="btn btn-primary" disabled>
-                تحليل الملف
-            </button>
-        </section>
+    <div class="filter-bar" id="filterBar">
+      <button type="button" class="filter-btn active" data-filter="all">
+        كل الملف <span id="filterAllCount">0</span>
+      </button>
+      <button type="button" class="filter-btn" data-filter="new">
+        جديدة <span id="filterNewCount">0</span>
+      </button>
+      <button type="button" class="filter-btn" data-filter="duplicate">
+        مكررة <span id="filterDuplicateCount">0</span>
+      </button>
+      <button type="button" class="filter-btn" data-filter="valid">
+        صحيحة <span id="filterValidCount">0</span>
+      </button>
+      <button type="button" class="filter-btn" data-filter="invalid">
+        غير صالحة <span id="filterInvalidCount">0</span>
+      </button>
+      <button type="button" class="filter-btn" data-filter="saved">
+        المحفوظة في الشيت <span id="filterSavedCount">0</span>
+      </button>
+    </div>
 
-        <section class="stats-grid">
-            <div class="stat-card">
-                <span>إجمالي سجلات الملف</span>
-                <strong id="totalCount">0</strong>
-            </div>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>رقم الموظف</th>
+            <th>اسم الموظف</th>
+            <th>التاريخ</th>
+            <th>الوقت</th>
+            <th>نوع الحركة</th>
+            <th>IP الجهاز</th>
+            <th>الحالة</th>
+          </tr>
+        </thead>
+        <tbody id="previewTable">
+          <tr>
+            <td colspan="7" class="empty">اختر ملف CSV ثم اضغط تحليل الملف</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
-            <div class="stat-card">
-                <span>سجلات جديدة</span>
-                <strong id="newCount" class="success-text">0</strong>
-            </div>
+    <div class="table-footer">
+      <span id="viewInfo">لا توجد بيانات للعرض</span>
+      <button id="refreshSheetBtn" class="btn btn-light" type="button">
+        تحديث بيانات الشيت
+      </button>
+    </div>
 
-            <div class="stat-card">
-                <span>سجلات مكررة</span>
-                <strong id="duplicateCount" class="warning-text">0</strong>
-            </div>
+    <button id="saveBtn" class="btn btn-success" disabled>
+      حفظ السجلات الجديدة
+    </button>
 
-            <div class="stat-card">
-                <span>سجلات غير صالحة</span>
-                <strong id="invalidCount" class="danger-text">0</strong>
-            </div>
-        </section>
+    <div id="message" class="message"></div>
+  </section>
+</main>
 
-        <section class="panel">
-            <div class="section-heading">
-                <div>
-                    <h2>معاينة السجلات الجديدة</h2>
-                    <p>السجلات التي سيتم إرسالها إلى Google Sheets</p>
-                </div>
-                <span id="analysisStatus" class="status">في انتظار التحليل</span>
-            </div>
-
-            <div class="table-wrapper">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>رقم الموظف</th>
-                            <th>اسم الموظف</th>
-                            <th>التاريخ</th>
-                            <th>الوقت</th>
-                            <th>نوع الحركة</th>
-                            <th>IP الجهاز</th>
-                        </tr>
-                    </thead>
-                    <tbody id="previewTable">
-                        <tr>
-                            <td colspan="6" class="empty">
-                                لا توجد بيانات للعرض
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <button id="saveBtn" class="btn btn-success" disabled>
-                حفظ البصمات الجديدة
-            </button>
-
-            <div id="message" class="message"></div>
-        </section>
-
-    </main>
-
-    <script src="../JavaScript/fingerprints_up.js"></script>
+<script src="../JavaScript/fingerprints_up.js"></script>
 </body>
 </html>
