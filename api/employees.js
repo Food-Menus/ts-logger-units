@@ -26,10 +26,7 @@ export default async function handler(req, res) {
         try {
             result = JSON.parse(responseText);
         } catch {
-            throw new Error(
-                "Invalid Google Apps Script response: " +
-                responseText.substring(0, 300)
-            );
+            throw new Error("Invalid Google Apps Script response");
         }
 
         return res.status(200).json(result);

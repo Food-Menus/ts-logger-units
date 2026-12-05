@@ -38,6 +38,7 @@ async function apiRequest(action, data = {}, id = "") {
     };
 
     if (action === "create") payload.data = data;
+    if (action === "upload") payload.data = data;
     if (action === "read") payload.filters = data;
     if (action === "update") {
         payload.id = id;
@@ -126,6 +127,7 @@ function fillForm(employee) {
     });
 }
 
+
 function renderEmployees(employees) {
     const table = document.getElementById("employeesTable");
 
@@ -135,7 +137,9 @@ function renderEmployees(employees) {
     if (!employees.length) {
         table.innerHTML = `
             <tr>
-                <td colspan="6" class="empty-message">لا توجد بيانات موظفين</td>
+                <td colspan="6" class="empty-message">
+                    لا توجد بيانات موظفين
+                </td>
             </tr>
         `;
         return;
@@ -147,8 +151,39 @@ function renderEmployees(employees) {
                 <td>${escapeHTML(employee.EmployeeCode)}</td>
                 <td>${escapeHTML(employee.EmployeeName)}</td>
                 <td>${escapeHTML(employee.HourlyRate)}</td>
-                <td>${employee.NationalIDFront ? "متوفرة" : "غير متوفرة"}</td>
-                <td>${employee.NationalIDBack ? "متوفرة" : "غير متوفرة"}</td>
+
+                <td>
+                    <button class="table-action"
+                        data-action="upload-front"
+                        data-code="${escapeHTML(employee.EmployeeCode)}">
+                        رفع الوجه
+                    </button>
+
+                    ${employee.NationalIDFront ? `
+                        <button class="table-action"
+                            data-action="view-front"
+                            data-code="${escapeHTML(employee.EmployeeCode)}">
+                            عرض الوجه
+                        </button>
+                    ` : ""}
+                </td>
+
+                <td>
+                    <button class="table-action"
+                        data-action="upload-back"
+                        data-code="${escapeHTML(employee.EmployeeCode)}">
+                        رفع الظهر
+                    </button>
+
+                    ${employee.NationalIDBack ? `
+                        <button class="table-action"
+                            data-action="view-back"
+                            data-code="${escapeHTML(employee.EmployeeCode)}">
+                            عرض الظهر
+                        </button>
+                    ` : ""}
+                </td>
+
                 <td>
                     <button class="table-action edit-btn"
                         data-action="edit"
@@ -166,6 +201,59 @@ function renderEmployees(employees) {
         `;
     }).join("");
 }
+
+
+function selectEmployeeImage(code, side) {
+    const input = document.createElement("input");
+
+    input.type = "file";
+    input.accept = "image/*";
+
+    input.addEventListener("change", async function() {
+        const file = input.files[0];
+
+        if (!file) return;
+
+        if (file.size > 2 * 1024 * 1024) {
+            showMessage("حجم الصورة يجب ألا يتجاوز 2 MB");
+            return;
+        }
+
+        const reader = new FileReader();
+
+        reader.onload = async function() {
+            try {
+                const imageData = reader.result.split(",")[1];
+
+                showMessage("جاري رفع الصورة...");
+
+                await apiRequest("upload", {
+                    EmployeeCode: code,
+                    side: side,
+                    fileName: file.name,
+                    mimeType: file.type,
+                    imageData: imageData
+                });
+
+                showMessage("تم رفع الصورة بنجاح");
+
+                await loadEmployees();
+
+            } catch (error) {
+                showMessage(error.message);
+            }
+        };
+
+        reader.onerror = function() {
+            showMessage("تعذر قراءة الصورة");
+        };
+
+        reader.readAsDataURL(file);
+    });
+
+    input.click();
+}
+
 
 async function loadEmployees() {
     const table = document.getElementById("employeesTable");
@@ -281,25 +369,57 @@ async function deleteEmployee(code) {
     }
 }
 
+
 function handleEmployeeTableClick(event) {
     const button = event.target.closest("button[data-action]");
 
     if (!button) return;
 
     const code = button.dataset.code;
+    const action = button.dataset.action;
 
-    if (button.dataset.action === "edit") {
-        const employee = (window.employeeRecords || []).find(function(item) {
-            return String(item.EmployeeCode) === code;
-        });
+    const employee = (window.employeeRecords || []).find(function(item) {
+        return String(item.EmployeeCode) === code;
+    });
 
-        if (employee) fillForm(employee);
+    if (action === "edit" && employee) {
+        fillForm(employee);
+        return;
     }
 
-    if (button.dataset.action === "delete") {
+    if (action === "delete") {
         deleteEmployee(code);
+        return;
+    }
+
+    if (action === "upload-front") {
+        selectEmployeeImage(code, "NationalIDFront");
+        return;
+    }
+
+    if (action === "upload-back") {
+        selectEmployeeImage(code, "NationalIDBack");
+        return;
+    }
+
+    if (action === "view-front" && employee?.NationalIDFront) {
+        window.open(
+            getDriveImageUrl(employee.NationalIDFront),
+            "_blank",
+            "noopener"
+        );
+        return;
+    }
+
+    if (action === "view-back" && employee?.NationalIDBack) {
+        window.open(
+            getDriveImageUrl(employee.NationalIDBack),
+            "_blank",
+            "noopener"
+        );
     }
 }
+
 
 function handleImageRemoval(event) {
     const button = event.target.closest(".remove-image");
