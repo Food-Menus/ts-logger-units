@@ -1,15 +1,13 @@
 
 const CONFIG = {
-    // رابط قراءة البصمات القديمة
     FINGERPRINTS_URL:
         "https://opensheet.elk.sh/1f5WLE81c_vIxOu2ZfYjUMSMAHfm-aGgy11oYvXgKiR0/fingerprints_up",
 
-    // رابط قراءة بيانات الموظفين
     EMPLOYEES_URL:
         "https://opensheet.elk.sh/1L4wDun9sBgLMdZkA5lqDt2Cgi8B4-lvJTqepq_0nsrw/Employees",
 
-    // ضع رابط Google Apps Script هنا
-    GAS_URL: "https://script.google.com/macros/s/AKfycbwFTYY_zT1-EVbysZDonWS4TfxxAz4A0JQ6s3u-sWcagqq2goBMbLbwF2NNwBCm3QLI/exec",
+    GAS_URL:
+        "https://script.google.com/macros/s/AKfycbwFTYY_zT1-EVbysZDonWS4TfxxAz4A0JQ6s3u-sWcagqq2goBMbLbwF2NNwBCm3QLI/exec",
 
     PREVIEW_LIMIT: 100
 };
@@ -106,11 +104,13 @@ function parseCSV(text) {
     });
 }
 
+// توحيد أسماء الأعمدة العربية والإنجليزية
 function normalizeHeader(value) {
     return String(value || "")
         .replace(/^\uFEFF/, "")
         .trim()
-        .replace(/\s+/g, "");
+        .replace(/\s+/g, "")
+        .toLowerCase();
 }
 
 // ======================================
@@ -119,8 +119,13 @@ function normalizeHeader(value) {
 
 function getValue(record, possibleNames) {
     for (const name of possibleNames) {
-        if (record[name] !== undefined && record[name] !== "") {
-            return String(record[name]).trim();
+        const key = normalizeHeader(name);
+
+        if (
+            record[key] !== undefined &&
+            record[key] !== ""
+        ) {
+            return String(record[key]).trim();
         }
     }
 
@@ -146,6 +151,10 @@ function createFingerprintKey(record) {
         record.DeviceIP
     ].map(normalizeKeyValue).join("|");
 }
+
+// ======================================
+// CONVERT CSV RECORD
+// ======================================
 
 function convertCSVRecord(record) {
     return {
@@ -201,15 +210,24 @@ function isValidRecord(record) {
 // ======================================
 
 async function fetchJSON(url) {
-    const response = await fetch(
-        url + (url.includes("?") ? "&" : "?") + "_=" + Date.now()
-    );
+    // بدون إضافة معاملات إلى الرابط
+    const response = await fetch(url);
+
+    const responseText = await response.text();
 
     if (!response.ok) {
-        throw new Error("فشل الاتصال بمصدر البيانات");
+        throw new Error(
+            `فشل قراءة البيانات (${response.status}): ${responseText}`
+        );
     }
 
-    const data = await response.json();
+    let data;
+
+    try {
+        data = JSON.parse(responseText);
+    } catch {
+        throw new Error("مصدر البيانات لم يرجع JSON صالحًا");
+    }
 
     if (!Array.isArray(data)) {
         throw new Error("صيغة بيانات Google Sheets غير صحيحة");
@@ -257,10 +275,12 @@ async function analyzeFile() {
         return;
     }
 
-    setLoading(elements.analyze, true, "جاري التحليل...");
+    elements.analyze.disabled = true;
+    elements.analyze.textContent = "جاري التحليل...";
 
     elements.save.disabled = true;
     elements.message.textContent = "";
+
     analyzed = false;
     newRecords = [];
 
@@ -277,7 +297,7 @@ async function analyzeFile() {
 
         const employeeMap = createEmployeeMap(employees);
 
-        // تخزين مفاتيح البصمات القديمة
+        // مفاتيح البصمات الموجودة مسبقًا
         const existingKeys = new Set();
 
         oldFingerprints.forEach(record => {
@@ -303,7 +323,7 @@ async function analyzeFile() {
                 return;
             }
 
-            // اعتماد اسم الموظف من ملف الموظفين
+            // اعتماد الاسم الأساسي من ملف الموظفين
             const officialName = employeeMap.get(
                 normalizeCode(record.EmployeeCode)
             );
@@ -314,12 +334,13 @@ async function analyzeFile() {
 
             const key = createFingerprintKey(record);
 
+            // فحص التكرار
             if (existingKeys.has(key)) {
                 duplicateCount++;
                 return;
             }
 
-            // منع التكرار داخل نفس ملف CSV أيضاً
+            // منع التكرار داخل نفس الملف
             existingKeys.add(key);
 
             candidates.push(record);
@@ -341,7 +362,7 @@ async function analyzeFile() {
         elements.status.className = "status ready";
 
         showMessage(
-            `اكتمل التحليل. تم العثور على ${newRecords.length} سجل جديد.`,
+            `اكتمل التحليل. عدد السجلات الجديدة: ${newRecords.length}`,
             "success"
         );
 
@@ -352,7 +373,8 @@ async function analyzeFile() {
         showMessage(error.message, "error");
 
     } finally {
-        setLoading(elements.analyze, false, "تحليل الملف");
+        elements.analyze.disabled = !selectedFile;
+        elements.analyze.textContent = "تحليل الملف";
     }
 }
 
@@ -371,6 +393,7 @@ function renderPreview(records) {
                 </td>
             </tr>
         `;
+
         return;
     }
 
@@ -401,6 +424,7 @@ function renderPreview(records) {
 
         td.colSpan = 6;
         td.className = "empty";
+
         td.textContent =
             `يتم عرض أول ${CONFIG.PREVIEW_LIMIT} سجل من أصل ${records.length}`;
 
@@ -418,11 +442,8 @@ async function saveFingerprints() {
         return;
     }
 
-    if (
-        !CONFIG.GAS_URL ||
-        CONFIG.GAS_URL.includes("PUT_YOUR")
-    ) {
-        showMessage("ضع رابط Google Apps Script داخل CONFIG أولاً", "error");
+    if (!CONFIG.GAS_URL) {
+        showMessage("رابط Google Apps Script غير موجود", "error");
         return;
     }
 
@@ -432,7 +453,9 @@ async function saveFingerprints() {
 
     if (!confirmed) return;
 
-    setLoading(elements.save, true, "جاري الحفظ...");
+    elements.save.disabled = true;
+    elements.save.textContent = "جاري الحفظ...";
+
     elements.analyze.disabled = true;
 
     try {
@@ -447,11 +470,21 @@ async function saveFingerprints() {
             })
         });
 
+        const responseText = await response.text();
+
         if (!response.ok) {
-            throw new Error("فشل إرسال البيانات إلى Google Apps Script");
+            throw new Error(
+                `فشل إرسال البيانات (${response.status}): ${responseText}`
+            );
         }
 
-        const result = await response.json();
+        let result;
+
+        try {
+            result = JSON.parse(responseText);
+        } catch {
+            throw new Error("استجابة Google Apps Script غير صالحة");
+        }
 
         if (!result.success) {
             throw new Error(result.error || "فشل حفظ البصمات");
@@ -465,7 +498,6 @@ async function saveFingerprints() {
         );
 
         elements.newCount.textContent = "0";
-        elements.save.disabled = true;
 
         newRecords = [];
         analyzed = false;
@@ -478,13 +510,16 @@ async function saveFingerprints() {
     } catch (error) {
         showMessage(
             error.message +
-            " إذا لم يظهر تأكيد الحفظ، افحص الشيت قبل إعادة المحاولة لتجنب التكرار.",
+            " إذا لم تتأكد من نتيجة الحفظ، افحص الشيت قبل إعادة المحاولة.",
             "error"
         );
 
     } finally {
-        setLoading(elements.save, false, "حفظ البصمات الجديدة");
+        elements.save.textContent = "حفظ البصمات الجديدة";
+        elements.save.disabled = !analyzed || newRecords.length === 0;
+
         elements.analyze.disabled = !selectedFile;
+        elements.analyze.textContent = "تحليل الملف";
     }
 }
 
@@ -495,11 +530,6 @@ async function saveFingerprints() {
 function showMessage(message, type) {
     elements.message.textContent = message;
     elements.message.className = "message " + type;
-}
-
-function setLoading(button, loading, normalText) {
-    button.disabled = loading;
-    button.textContent = loading ? normalText : normalText;
 }
 
 // ======================================
@@ -534,6 +564,7 @@ elements.file.addEventListener("change", event => {
 
     elements.status.textContent = "في انتظار التحليل";
     elements.status.className = "status";
+
     elements.message.textContent = "";
 });
 
