@@ -70,26 +70,32 @@
         رقم الموظف
         <input id="manualCode" required>
       </label>
+
       <label>
         اسم الموظف
-        <input id="manualName" required>
+        <input id="manualName" readonly placeholder="سيظهر اسم الموظف تلقائيًا">
       </label>
+
       <label>
         التاريخ
         <input id="manualDate" type="date" required>
       </label>
+
       <label>
         الوقت
         <input id="manualTime" type="time" step="1" required>
       </label>
+
       <label>
         نوع الحركة
         <input id="manualMovement" placeholder="حضور رقم 1" required>
       </label>
+
       <label>
         IP الجهاز
         <input id="manualIP" placeholder="192.168.1.150" required>
       </label>
+
       <div class="manual-actions">
         <button class="btn btn-primary" type="submit">إضافة للمراجعة</button>
       </div>
@@ -100,7 +106,7 @@
     <div class="section-heading">
       <div>
         <h2>مراجعة السجلات</h2>
-        <p>يمكنك تعديل أي سجل قبل حفظه. سيتم تحديث حالة التكرار بعد التعديل.</p>
+        <p>رقم الموظف واسمه للعرض فقط، ويمكنك تعديل باقي بيانات البصمة قبل الحفظ.</p>
       </div>
       <span id="analysisStatus" class="status">في انتظار التحليل</span>
     </div>

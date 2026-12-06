@@ -397,6 +397,20 @@ tbody tr:last-child td {
   color: var(--primary);
 }
 
+/* Employee name is read-only */
+.manual-grid input[readonly] {
+  background: #f1f4f8;
+  color: #536174;
+  cursor: not-allowed;
+}
+
+/* Employee code and name in table are display-only */
+.readonly-cell {
+  background: #f7f9fc;
+  color: #475467;
+  font-weight: 600;
+}
+
 @media (max-width: 800px) {
   body {
     padding: 18px 10px;

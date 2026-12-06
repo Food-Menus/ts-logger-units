@@ -34,14 +34,20 @@ let savedRecords = [];
 let employeeMap = new Map();
 let activeFilter = "all";
 let analyzed = false;
+let employeesLoaded = false;
+
+/* =========================
+   Normalization
+========================= */
 
 function normalizeDigits(value) {
-  const arabic = "٠١٢٣٤٥٦٧٨٩";
-  const persian = "۰۱۲۳۴۵۶۷۸۹";
-
   return String(value ?? "").replace(/[٠-٩۰-۹]/g, digit => {
-    const arabicIndex = arabic.indexOf(digit);
-    if (arabicIndex !== -1) return String(arabicIndex);
+    const arabic = "٠١٢٣٤٥٦٧٨٩";
+    const persian = "۰۱۲۳۴۵۶۷۸۹";
+
+    if (arabic.includes(digit)) {
+      return String(arabic.indexOf(digit));
+    }
 
     return String(persian.indexOf(digit));
   });
@@ -67,25 +73,17 @@ function normalizeDate(value) {
   let m = v.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
 
   if (m) {
-    const year = Number(m[1]);
-    const month = Number(m[2]);
-    const day = Number(m[3]);
-
-    if (!isValidDate(year, month, day)) return "";
-
-    return `${m[1]}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
   }
 
   m = v.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
 
   if (!m) return "";
 
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  const year = Number(m[3]);
-
-  let day;
-  let month;
+  let a = Number(m[1]);
+  let b = Number(m[2]);
+  let y = m[3];
+  let day, month;
 
   if (a > 12) {
     day = a;
@@ -98,22 +96,21 @@ function normalizeDate(value) {
     month = b;
   }
 
-  if (!isValidDate(year, month, day)) return "";
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return "";
+  }
 
-  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
+  const d = new Date(Number(y), month - 1, day);
 
-function isValidDate(year, month, day) {
-  const date = new Date(year, month - 1, day);
+  if (
+    d.getFullYear() !== Number(y) ||
+    d.getMonth() !== month - 1 ||
+    d.getDate() !== day
+  ) {
+    return "";
+  }
 
-  return (
-    month >= 1 &&
-    month <= 12 &&
-    day >= 1 &&
-    date.getFullYear() === year &&
-    date.getMonth() === month - 1 &&
-    date.getDate() === day
-  );
+  return `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 function normalizeTime(value) {
@@ -130,20 +127,20 @@ function normalizeTime(value) {
 
   if (!m) return "";
 
-  let hour = Number(m[1]);
-  const minute = Number(m[2]);
-  const second = Number(m[3] || 0);
+  let h = Number(m[1]);
+  let min = Number(m[2]);
+  let sec = Number(m[3] || 0);
 
   if (am || pm) {
-    if (hour < 1 || hour > 12) return "";
+    if (h < 1 || h > 12) return "";
 
-    if (pm && hour !== 12) hour += 12;
-    if (am && hour === 12) hour = 0;
+    if (pm && h !== 12) h += 12;
+    if (am && h === 12) h = 0;
   }
 
-  if (hour > 23 || minute > 59 || second > 59) return "";
+  if (h > 23 || min > 59 || sec > 59) return "";
 
-  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:${String(second).padStart(2, "0")}`;
+  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
 }
 
 function normalizeKeyPart(value) {
@@ -186,9 +183,9 @@ function isValidRecord(record) {
   );
 }
 
-// ======================================
-// CSV
-// ======================================
+/* =========================
+   CSV
+========================= */
 
 function parseCSV(text) {
   text = String(text).replace(/^\uFEFF/, "");
@@ -217,7 +214,9 @@ function parseCSV(text) {
 
       row.push(value.trim());
 
-      if (row.some(x => x !== "")) rows.push(row);
+      if (row.some(x => x !== "")) {
+        rows.push(row);
+      }
 
       row = [];
       value = "";
@@ -228,7 +227,9 @@ function parseCSV(text) {
 
   row.push(value.trim());
 
-  if (row.some(x => x !== "")) rows.push(row);
+  if (row.some(x => x !== "")) {
+    rows.push(row);
+  }
 
   if (quoted) {
     throw new Error("ملف CSV يحتوي على علامات اقتباس غير مكتملة");
@@ -243,8 +244,8 @@ function parseCSV(text) {
   return rows.map(values => {
     const obj = {};
 
-    headers.forEach((header, index) => {
-      obj[header] = (values[index] || "").trim();
+    headers.forEach((h, i) => {
+      obj[h] = (values[i] || "").trim();
     });
 
     return obj;
@@ -252,11 +253,11 @@ function parseCSV(text) {
 }
 
 function getValue(record, names) {
-  for (const name of names) {
-    const key = normalizeHeader(name);
+  for (const n of names) {
+    const k = normalizeHeader(n);
 
-    if (record[key] !== undefined && record[key] !== "") {
-      return String(record[key]).trim();
+    if (record[k] !== undefined && record[k] !== "") {
+      return String(record[k]).trim();
     }
   }
 
@@ -265,61 +266,33 @@ function getValue(record, names) {
 
 function convertCSVRecord(record) {
   return canonicalRecord({
-    EmployeeCode: getValue(record, [
-      "رقم الموظف",
-      "EmployeeCode",
-      "EmployeeID"
-    ]),
-
-    EmployeeName: getValue(record, [
-      "اسم الموظف",
-      "EmployeeName",
-      "Name"
-    ]),
-
-    Date: getValue(record, [
-      "التاريخ",
-      "Date"
-    ]),
-
-    Time: getValue(record, [
-      "توقيت البصمة",
-      "Time",
-      "PunchTime"
-    ]),
-
-    MovementType: getValue(record, [
-      "نوع الحركة",
-      "MovementType",
-      "Type"
-    ]),
-
-    DeviceIP: getValue(record, [
-      "IP الجهاز",
-      "DeviceIP",
-      "IP"
-    ])
+    EmployeeCode: getValue(record, ["رقم الموظف", "EmployeeCode", "EmployeeID"]),
+    EmployeeName: getValue(record, ["اسم الموظف", "EmployeeName", "Name"]),
+    Date: getValue(record, ["التاريخ", "Date"]),
+    Time: getValue(record, ["توقيت البصمة", "Time", "PunchTime"]),
+    MovementType: getValue(record, ["نوع الحركة", "MovementType", "Type"]),
+    DeviceIP: getValue(record, ["IP الجهاز", "DeviceIP", "IP"])
   });
 }
 
-// ======================================
-// EMPLOYEES
-// ======================================
+/* =========================
+   Employees
+========================= */
 
 function createEmployeeMap(employees) {
   const map = new Map();
 
-  employees.forEach(employee => {
+  employees.forEach(e => {
     const code = cleanText(
-      employee.EmployeeCode ??
-      employee.EmployeeID ??
-      employee["رقم الموظف"]
+      e.EmployeeCode ??
+      e.EmployeeID ??
+      e["رقم الموظف"]
     );
 
     const name = cleanText(
-      employee.EmployeeName ??
-      employee.Name ??
-      employee["اسم الموظف"]
+      e.EmployeeName ??
+      e.Name ??
+      e["اسم الموظف"]
     );
 
     if (code && name) {
@@ -330,22 +303,18 @@ function createEmployeeMap(employees) {
   return map;
 }
 
-// ======================================
-// API
-// ======================================
-
 async function fetchJSON(url) {
-  const response = await fetch(url);
-  const text = await response.text();
+  const res = await fetch(url);
+  const txt = await res.text();
 
-  if (!response.ok) {
-    throw new Error(`فشل قراءة البيانات (${response.status})`);
+  if (!res.ok) {
+    throw new Error(`فشل قراءة البيانات (${res.status})`);
   }
 
   let data;
 
   try {
-    data = JSON.parse(text);
+    data = JSON.parse(txt);
   } catch {
     throw new Error("مصدر البيانات لم يرجع JSON صالحًا");
   }
@@ -357,28 +326,79 @@ async function fetchJSON(url) {
   return data;
 }
 
+async function loadEmployees() {
+  try {
+    const employees = await fetchJSON(CONFIG.EMPLOYEES_URL);
+
+    employeeMap = createEmployeeMap(employees);
+    employeesLoaded = true;
+
+    updateManualEmployeeName();
+
+  } catch (error) {
+    employeesLoaded = false;
+
+    $("manualName").value = "";
+    $("manualName").placeholder = "تعذر تحميل بيانات الموظفين";
+
+    showMessage(
+      "تعذر تحميل بيانات الموظفين. لا يمكن إضافة بصمة يدويًا قبل نجاح الاتصال بشيت الموظفين.",
+      "error"
+    );
+  }
+}
+
+function updateManualEmployeeName() {
+  const code = cleanText($("manualCode").value);
+  const nameInput = $("manualName");
+
+  if (!code) {
+    nameInput.value = "";
+    nameInput.placeholder = "سيظهر اسم الموظف تلقائيًا";
+    return;
+  }
+
+  if (!employeesLoaded) {
+    nameInput.value = "";
+    nameInput.placeholder = "جاري تحميل بيانات الموظفين...";
+    return;
+  }
+
+  const officialName = employeeMap.get(code);
+
+  nameInput.value = officialName || "";
+
+  nameInput.placeholder = officialName
+    ? ""
+    : "رقم الموظف غير موجود في شيت الموظفين";
+}
+
+/* =========================
+   Google Sheets API
+========================= */
+
 async function fetchSavedFromAPI() {
-  const response = await fetch(`${CONFIG.GAS_URL}?action=list`);
-  const text = await response.text();
+  const res = await fetch(`${CONFIG.GAS_URL}?action=list`);
+  const txt = await res.text();
 
   let data;
 
   try {
-    data = JSON.parse(text);
+    data = JSON.parse(txt);
   } catch {
     throw new Error("تعذر قراءة السجلات من Apps Script");
   }
 
-  if (!response.ok || !data.success) {
+  if (!res.ok || !data.success) {
     throw new Error(data.error || "فشل قراءة سجلات الشيت");
   }
 
   return data;
 }
 
-// ======================================
-// CLASSIFICATION
-// ======================================
+/* =========================
+   Records Classification
+========================= */
 
 function classifyRecords() {
   const existing = new Set(savedRecords.map(createFingerprintKey));
@@ -402,6 +422,7 @@ function classifyRecords() {
       record.reason = existing.has(key)
         ? "موجودة بالفعل في الشيت"
         : "مكررة داخل الملف";
+
     } else {
       record.status = "new";
       seen.add(key);
@@ -413,7 +434,7 @@ function classifyRecords() {
 
 function updateStats() {
   const count = status =>
-    importedRecords.filter(record => record.status === status).length;
+    importedRecords.filter(r => r.status === status).length;
 
   elements.total.textContent = importedRecords.length;
   elements.newCount.textContent = count("new");
@@ -432,9 +453,9 @@ function updateStats() {
   elements.save.disabled = !analyzed || count("new") === 0;
 }
 
-// ======================================
-// UI
-// ======================================
+/* =========================
+   UI Helpers
+========================= */
 
 function showMessage(message, type = "info") {
   elements.message.textContent = message;
@@ -478,32 +499,35 @@ function badge(status) {
 
   span.className = `row-status ${status}`;
 
-  span.textContent = {
+  span.textContent = ({
     new: "جديدة",
     duplicate: "مكررة",
     invalid: "غير صالحة",
     saved: "محفوظة"
-  }[status] || status;
+  })[status] || status;
 
   return span;
 }
+
+/* =========================
+   Table Rendering
+========================= */
 
 function renderCurrentView() {
   elements.table.replaceChildren();
 
   const isSaved = activeFilter === "saved";
 
-  let records = isSaved ? savedRecords : importedRecords;
+  let records = isSaved
+    ? savedRecords
+    : importedRecords;
 
   if (!isSaved && activeFilter !== "all") {
-    records = records.filter(record => {
-      if (activeFilter === "valid") {
-        return record.status === "new" ||
-          record.status === "duplicate";
-      }
-
-      return record.status === activeFilter;
-    });
+    records = records.filter(r =>
+      activeFilter === "valid"
+        ? (r.status === "new" || r.status === "duplicate")
+        : r.status === activeFilter
+    );
   }
 
   const shown = records.slice(0, CONFIG.PREVIEW_LIMIT);
@@ -514,6 +538,7 @@ function renderCurrentView() {
 
     td.colSpan = 7;
     td.className = "empty";
+
     td.textContent = isSaved
       ? "لا توجد سجلات محفوظة للعرض"
       : "لا توجد سجلات في هذا التصنيف";
@@ -534,15 +559,30 @@ function renderCurrentView() {
       "DeviceIP"
     ];
 
-    fields.forEach(field => {
+    const values = [
+      record.EmployeeCode,
+      record.EmployeeName,
+      record.Date,
+      record.Time,
+      record.MovementType,
+      record.DeviceIP
+    ];
+
+    fields.forEach((field, j) => {
       const td = document.createElement("td");
 
-      if (isSaved) {
-        td.textContent = record[field] ?? "";
+      // رقم الموظف واسمه للعرض فقط
+      if (isSaved || j < 2) {
+        td.textContent = values[j] ?? "";
+
+        if (!isSaved && j < 2) {
+          td.className = "readonly-cell";
+        }
+
       } else {
         td.appendChild(
           makeCellInput(
-            record[field],
+            values[j],
             field,
             record,
             importedRecords.indexOf(record)
@@ -562,8 +602,10 @@ function renderCurrentView() {
 
       if (record.reason) {
         const small = document.createElement("div");
+
         small.className = "reason";
         small.textContent = record.reason;
+
         state.appendChild(small);
       }
     }
@@ -578,8 +620,7 @@ function renderCurrentView() {
 
     td.colSpan = 7;
     td.className = "empty";
-    td.textContent =
-      `يتم عرض أول ${CONFIG.PREVIEW_LIMIT} سجل من أصل ${records.length}`;
+    td.textContent = `يتم عرض أول ${CONFIG.PREVIEW_LIMIT} سجل من أصل ${records.length}`;
 
     tr.appendChild(td);
     elements.table.appendChild(tr);
@@ -604,9 +645,9 @@ function setFilter(filter) {
   renderCurrentView();
 }
 
-// ======================================
-// REFRESH SHEET
-// ======================================
+/* =========================
+   Refresh Saved Records
+========================= */
 
 async function refreshSavedRecords() {
   elements.refresh.disabled = true;
@@ -632,9 +673,9 @@ async function refreshSavedRecords() {
   }
 }
 
-// ======================================
-// ANALYZE FILE
-// ======================================
+/* =========================
+   Analyze CSV File
+========================= */
 
 async function analyzeFile() {
   if (!selectedFile) return;
@@ -654,6 +695,7 @@ async function analyzeFile() {
     const csvRecords = parseCSV(csvText);
 
     employeeMap = createEmployeeMap(employees);
+    employeesLoaded = true;
 
     const sheetData = await fetchSavedFromAPI();
 
@@ -678,9 +720,7 @@ async function analyzeFile() {
     setStatus("تم التحليل", "ready");
 
     showMessage(
-      `اكتمل التحليل: ${importedRecords.length} سجل، ` +
-      `${importedRecords.filter(r => r.status === "new").length} جديد، ` +
-      `${importedRecords.filter(r => r.status === "duplicate").length} مكرر.`,
+      `اكتمل التحليل: ${importedRecords.length} سجل، ${importedRecords.filter(r => r.status === "new").length} جديد، ${importedRecords.filter(r => r.status === "duplicate").length} مكرر.`,
       "success"
     );
 
@@ -699,23 +739,22 @@ async function analyzeFile() {
   }
 }
 
-// ======================================
-// SAVE
-// ======================================
+/* =========================
+   Save Records
+========================= */
 
 async function saveFingerprints() {
   const records = importedRecords
-    .filter(record => record.status === "new")
+    .filter(r => r.status === "new")
     .map(canonicalRecord);
 
   if (!analyzed || !records.length) return;
 
-  const confirmed = confirm(
-    `سيتم إرسال ${records.length} بصمة جديدة للحفظ. ` +
-    "سيعيد السيرفر فحص التكرار قبل الإضافة. هل تريد المتابعة؟"
-  );
-
-  if (!confirmed) return;
+  if (!confirm(
+    `سيتم إرسال ${records.length} بصمة جديدة للحفظ. سيعيد السيرفر فحص التكرار قبل الإضافة. هل تريد المتابعة؟`
+  )) {
+    return;
+  }
 
   elements.save.disabled = true;
   elements.save.textContent = "جاري الحفظ...";
@@ -753,13 +792,12 @@ async function saveFingerprints() {
     const skipped = Number(result.duplicatesSkipped || 0);
 
     showMessage(
-      `تم الحفظ. تمت إضافة ${inserted} بصمة، ` +
-      `وتم تجاهل ${skipped} سجل مكرر من جهة السيرفر.`,
+      `تم الحفظ. تمت إضافة ${inserted} بصمة، وتم تجاهل ${skipped} سجل مكرر من جهة السيرفر.`,
       "success"
     );
 
     importedRecords = importedRecords.filter(
-      record => record.status !== "new"
+      r => r.status !== "new"
     );
 
     classifyRecords();
@@ -768,8 +806,7 @@ async function saveFingerprints() {
 
   } catch (error) {
     showMessage(
-      error.message +
-      " افحص الشيت قبل إعادة المحاولة إذا لم تتأكد من نتيجة الطلب.",
+      error.message + " افحص الشيت قبل إعادة المحاولة إذا لم تتأكد من نتيجة الطلب.",
       "error"
     );
 
@@ -782,16 +819,37 @@ async function saveFingerprints() {
   }
 }
 
-// ======================================
-// MANUAL RECORD
-// ======================================
+/* =========================
+   Manual Punch
+========================= */
 
 function addManualRecord(event) {
   event.preventDefault();
 
+  if (!employeesLoaded) {
+    showMessage(
+      "انتظر تحميل بيانات الموظفين أو حدّث الصفحة وحاول مرة أخرى.",
+      "error"
+    );
+    return;
+  }
+
+  updateManualEmployeeName();
+
+  const code = cleanText($("manualCode").value);
+  const officialName = employeeMap.get(code);
+
+  if (!officialName) {
+    showMessage(
+      "رقم الموظف غير موجود في شيت الموظفين. راجع الرقم قبل الإضافة.",
+      "error"
+    );
+    return;
+  }
+
   const record = canonicalRecord({
-    EmployeeCode: $("manualCode").value,
-    EmployeeName: $("manualName").value,
+    EmployeeCode: code,
+    EmployeeName: officialName,
     Date: $("manualDate").value,
     Time: $("manualTime").value,
     MovementType: $("manualMovement").value,
@@ -803,19 +861,19 @@ function addManualRecord(event) {
       "راجع البيانات: كل الحقول مطلوبة والتاريخ والوقت يجب أن يكونا صحيحين.",
       "error"
     );
-
     return;
   }
 
   importedRecords.push(record);
-
   analyzed = true;
 
   classifyRecords();
   setFilter("all");
+
   setStatus("توجد تعديلات غير محفوظة", "ready");
 
   elements.manualForm.reset();
+  updateManualEmployeeName();
 
   showMessage(
     "تمت إضافة البصمة إلى قائمة المراجعة. اضغط حفظ السجلات الجديدة عند الانتهاء.",
@@ -823,9 +881,9 @@ function addManualRecord(event) {
   );
 }
 
-// ======================================
-// EVENTS
-// ======================================
+/* =========================
+   Events
+========================= */
 
 elements.file.addEventListener("change", event => {
   selectedFile = event.target.files[0] || null;
@@ -854,17 +912,26 @@ elements.file.addEventListener("change", event => {
 });
 
 elements.analyze.addEventListener("click", analyzeFile);
+
 elements.save.addEventListener("click", saveFingerprints);
+
 elements.refresh.addEventListener("click", refreshSavedRecords);
 
 elements.filterBar.addEventListener("click", event => {
-  const button = event.target.closest("[data-filter]");
+  const btn = event.target.closest("[data-filter]");
 
-  if (button) {
-    setFilter(button.dataset.filter);
+  if (btn) {
+    setFilter(btn.dataset.filter);
   }
 });
 
 elements.manualForm.addEventListener("submit", addManualRecord);
 
+$("manualCode").addEventListener("input", updateManualEmployeeName);
+
+/* =========================
+   Start
+========================= */
+
+loadEmployees();
 refreshSavedRecords();
