@@ -1,0 +1,231 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TS - Fingerprints Review</title>
+
+  <link rel="stylesheet" href="../CSS/FingerprintReviews.css">
+</head>
+
+<body>
+
+  <div class="app-container">
+
+    <!-- Header -->
+    <header class="app-header">
+      <div>
+        <span class="brand-label">TECHNO SCIENCE</span>
+        <h1>مراجعة البصمات</h1>
+        <p>تصنيف ومراجعة واعتماد سجلات الحضور والانصراف</p>
+      </div>
+
+      <div class="header-status">
+        <span id="connectionDot" class="status-dot"></span>
+        <span id="connectionText">لم يتم الاتصال</span>
+      </div>
+    </header>
+
+
+    <!-- Load Section -->
+    <section class="panel">
+
+      <div class="section-heading">
+        <div>
+          <h2>تحميل البصمات</h2>
+          <p>حدد الموظفين والفترة الزمنية لعرض السجلات</p>
+        </div>
+      </div>
+
+      <div class="filters-grid">
+
+        <div class="field">
+          <label for="employeeScope">نطاق البيانات</label>
+
+          <select id="employeeScope">
+            <option value="all">جميع الموظفين</option>
+            <option value="one">موظف محدد</option>
+          </select>
+        </div>
+
+        <div class="field" id="employeeField" hidden>
+          <label for="employeeSelect">الموظف</label>
+
+          <select id="employeeSelect" disabled>
+            <option value="">جاري تحميل الموظفين...</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="startDate">من تاريخ</label>
+          <input type="date" id="startDate">
+        </div>
+
+        <div class="field">
+          <label for="endDate">إلى تاريخ</label>
+          <input type="date" id="endDate">
+        </div>
+
+      </div>
+
+      <div class="load-actions">
+        <p class="hint">
+          اترك التاريخين فارغين لعرض جميع البصمات.
+        </p>
+
+        <button id="loadBtn" class="btn btn-primary">
+          تحميل البصمات
+        </button>
+      </div>
+
+      <div id="loadMessage" class="message" hidden></div>
+
+    </section>
+
+
+    <!-- Statistics -->
+    <section id="statisticsSection" class="stats-grid" hidden>
+
+      <div class="stat-card">
+        <span>إجمالي البصمات</span>
+        <strong id="totalCount">0</strong>
+      </div>
+
+      <div class="stat-card">
+        <span>غير محددة</span>
+        <strong id="undefinedCount">0</strong>
+      </div>
+
+      <div class="stat-card">
+        <span>حضور</span>
+        <strong id="attendanceCount">0</strong>
+      </div>
+
+      <div class="stat-card">
+        <span>انصراف</span>
+        <strong id="departureCount">0</strong>
+      </div>
+
+      <div class="stat-card">
+        <span>تجاهل</span>
+        <strong id="ignoredCount">0</strong>
+      </div>
+
+      <div class="stat-card">
+        <span>معتمدة</span>
+        <strong id="approvedCount">0</strong>
+      </div>
+
+    </section>
+
+
+    <!-- Review Section -->
+    <section id="reviewSection" class="panel" hidden>
+
+      <div class="section-heading review-heading">
+        <div>
+          <h2>مراجعة السجلات</h2>
+          <p>حدد التصنيف النهائي وحالة اعتماد كل بصمة</p>
+        </div>
+
+        <div class="save-area">
+          <span id="changesCount">لا توجد تعديلات</span>
+
+          <button id="saveBtn" class="btn btn-success" disabled>
+            حفظ التعديلات
+          </button>
+        </div>
+      </div>
+
+
+      <!-- View Filters -->
+      <div class="view-filters">
+
+        <div class="field">
+          <label for="approvalFilter">حالة الاعتماد</label>
+
+          <select id="approvalFilter">
+            <option value="all">الكل</option>
+            <option value="approved">المعتمدة فقط</option>
+            <option value="pending">غير المعتمدة فقط</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="classificationFilter">التصنيف النهائي</label>
+
+          <select id="classificationFilter">
+            <option value="all">جميع التصنيفات</option>
+            <option value="حضور">حضور فقط</option>
+            <option value="انصراف">انصراف فقط</option>
+            <option value="تجاهل">تجاهل فقط</option>
+            <option value="غير محدد">غير محدد فقط</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="searchInput">بحث</label>
+
+          <input
+            type="search"
+            id="searchInput"
+            placeholder="رقم الموظف أو الاسم..."
+          >
+        </div>
+
+      </div>
+
+
+      <!-- Table Info -->
+      <div class="table-info">
+        <span id="visibleCount">0 سجل</span>
+        <span id="sourceCount">المصدر: البصمات الخام</span>
+      </div>
+
+
+      <!-- Table -->
+      <div class="table-container">
+
+        <table>
+
+          <thead>
+            <tr>
+              <th>رقم الموظف</th>
+              <th>اسم الموظف</th>
+              <th>التاريخ</th>
+              <th>الوقت</th>
+              <th>اقتراح النظام</th>
+              <th>التصنيف النهائي</th>
+              <th>حالة المراجعة</th>
+              <th>اعتماد</th>
+            </tr>
+          </thead>
+
+          <tbody id="recordsTableBody">
+          </tbody>
+
+        </table>
+
+        <div id="emptyState" class="empty-state" hidden>
+          <span>لا توجد سجلات مطابقة</span>
+        </div>
+
+      </div>
+
+    </section>
+
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <span>TS - Fingerprints Review</span>
+      <span>Techno Science</span>
+    </footer>
+
+  </div>
+
+
+  <script src="../JavaScript/FingerprintReviews.js"></script>
+
+</body>
+</html>
