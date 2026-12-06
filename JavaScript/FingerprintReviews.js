@@ -279,20 +279,19 @@ async function apiRequest(action, payload = null) {
     throw new Error("يرجى وضع رابط Google Apps Script الجديد.");
   }
 
+  const url = new URL(APP_CONFIG.REVIEW_API_URL);
   let response;
 
-  if (action === "list") {
+  if (action === "list" || action === "health") {
 
-    const url = new URL(APP_CONFIG.REVIEW_API_URL);
-
-    url.searchParams.set("action", "list");
+    url.searchParams.set("action", action);
 
     response = await fetch(url.toString(), {
       method: "GET",
       redirect: "follow"
     });
 
-  } else {
+  } else if (action === "save") {
 
     response = await fetch(APP_CONFIG.REVIEW_API_URL, {
       method: "POST",
@@ -303,20 +302,35 @@ async function apiRequest(action, payload = null) {
       body: JSON.stringify(payload)
     });
 
+  } else {
+    throw new Error(`Unsupported API action: ${action}`);
   }
 
   if (!response.ok) {
     throw new Error(`HTTP Error: ${response.status}`);
   }
 
-  const result = await response.json();
+  const responseText = await response.text();
 
-  if (!result.success) {
+  let result;
+
+  try {
+    result = JSON.parse(responseText);
+  } catch {
+    throw new Error(
+      "استجابة Google Apps Script ليست JSON صالحًا. راجع نشر Web App."
+    );
+  }
+
+  if (!result || typeof result !== "object") {
+    throw new Error("استجابة API فارغة أو غير صحيحة.");
+  }
+
+  if (result.success !== true) {
     throw new Error(result.message || "API request failed.");
   }
 
   return result;
-
 }
 
 
