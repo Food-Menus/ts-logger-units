@@ -681,10 +681,7 @@ async function handleLoadFingerprints() {
 
   try {
 
-    const [rawRecords] = await Promise.all([
-      loadRawFingerprints(),
-      loadEmployees()
-    ]);
+const rawRecords = await loadRawFingerprints();
 
     await loadSavedReviews();
 
@@ -1289,3 +1286,6 @@ document.addEventListener(
   "DOMContentLoaded",
   initializeApp
 );
+
+
+
