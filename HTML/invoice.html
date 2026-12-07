@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -10,7 +9,7 @@
 <body>
   <main class="container">
 
-    <header class="page-header">
+    <header class="page-header no-print">
       <div>
         <span class="eyebrow">TS LOGGER</span>
         <h1>كشف حساب الموظفين</h1>
@@ -19,7 +18,7 @@
       <button class="btn btn-outline" id="refreshBtn">تحديث البيانات</button>
     </header>
 
-    <section class="panel filters-panel">
+    <section class="panel filters-panel no-print">
       <h2>إعداد كشف الحساب</h2>
 
       <div class="filters">
@@ -46,92 +45,112 @@
       <div id="message" class="message hidden"></div>
     </section>
 
-    <section class="panel invoice-panel" id="invoicePanel">
-      <div class="invoice-heading">
-        <h2>كشف حساب موظف</h2>
-        <div id="invoicePeriod" class="invoice-period">
-          من تاريخ — إلى تاريخ —
+    <!-- ورقة الفاتورة المطابقة للصورة بالملي -->
+    <section class="panel invoice-panel classic-slip" id="invoicePanel">
+      
+      <!-- منطقة الطباعة والتصدير كصورة PNG -->
+      <div id="slipCaptureArea" class="slip-capture-area">
+        <!-- رأس الفاتورة -->
+        <div class="slip-top-header">
+          <div class="slip-dates">
+            <span>من تاريخ : <strong id="displayStartDate">—</strong></span>
+            <span>الى تاريخ : <strong id="displayEndDate">—</strong></span>
+          </div>
+          <div class="slip-employee-row">
+            <span>الموظف : <strong id="invoiceEmployee">لم يتم اختيار موظف</strong></span>
+          </div>
         </div>
-        <div class="employee-name">
-          <strong>الموظف:</strong>
-          <span id="invoiceEmployee">لم يتم اختيار موظف</span>
+
+        <!-- عنصر مخفي للحفاظ على توافق invoice.js -->
+        <div id="invoicePeriod" style="display: none;"></div>
+
+        <!-- الجدول (13 عمود بعد دمج الإضافي والحوافز) -->
+        <div class="table-wrapper slip-table-wrapper">
+          <table class="invoice-table slip-table" id="invoiceTable">
+            <thead>
+              <tr>
+                <th>التاريخ</th>
+                <th>اليوم</th>
+                <th>الحالة</th>
+                <th>الحضور</th>
+                <th>الانصراف</th>
+                <th>عدد ساعات</th>
+                <th>عدد س الوردية</th>
+                <th>قيمة الوردية</th>
+                <th>اضافي وحوافز</th>
+                <th>التأخير</th>
+                <th>انصراف مبكر</th>
+                <th>سلف</th>
+                <th>خصم</th>
+              </tr>
+            </thead>
+
+            <tbody id="shiftsTable">
+              <tr>
+                <td colspan="13" class="empty">
+                  اختر الموظف والفترة لعرض كشف الحساب.
+                </td>
+              </tr>
+            </tbody>
+
+            <tfoot id="invoiceTotals">
+              <tr>
+                <td colspan="13">الإجماليات ستظهر هنا بعد عرض الكشف.</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <!-- ملخص ما تحت الجدول (3 أعمدة أفقية مطابقة للصورة) -->
+        <div class="slip-bottom-summary">
+          <!-- العمود اليمين: الحضور والغياب -->
+          <div class="slip-col-right">
+            <div class="slip-stat-row">
+              <span>عدد ايام الحضور:</span>
+              <strong id="attendanceDays">0</strong>
+            </div>
+            <div class="slip-stat-row">
+              <span>عدد ايام الغياب:</span>
+              <strong id="absentDays">-</strong>
+            </div>
+          </div>
+
+          <!-- العمود الأوسط: قيمة الساعة -->
+          <div class="slip-col-center">
+            <div class="slip-stat-row">
+              <span>قيمة ساعة الموظف :</span>
+              <strong id="hourlyRate">0.00</strong>
+            </div>
+          </div>
+
+          <!-- العمود الشمال: الاستحقاقات والاستقطاعات والصافي -->
+          <div class="slip-col-left">
+            <div class="slip-money-row">
+              <span>اجمالي الاستحقاقات :</span>
+              <strong id="totalEntitlements">0.00</strong>
+            </div>
+            <div class="slip-money-row">
+              <span>اجمالي الاستقطاعات :</span>
+              <strong id="totalDeductions">0.00</strong>
+            </div>
+            <div class="slip-money-row slip-net-row">
+              <span>الصـــــــــــــافى :</span>
+              <strong id="netSalary">0.00</strong>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="table-wrapper">
-        <table class="invoice-table">
-          <thead>
-            <tr>
-              <th>التاريخ</th>
-              <th>اليوم</th>
-              <th>الحالة</th>
-              <th>الحضور</th>
-              <th>الانصراف</th>
-              <th>عدد ساعات العمل</th>
-              <th>عدد ساعات الوردية</th>
-              <th>قيمة الوردية</th>
-              <th>الإضافي</th>
-              <th>الحوافز</th>
-              <th>خصم التأخير</th>
-              <th>خصم الانصراف المبكر</th>
-              <th>السلف</th>
-              <th>الخصم العام</th>
-            </tr>
-          </thead>
-
-          <tbody id="shiftsTable">
-            <tr>
-              <td colspan="14" class="empty">
-                اختر الموظف والفترة لعرض كشف الحساب.
-              </td>
-            </tr>
-          </tbody>
-
-          <tfoot id="invoiceTotals">
-            <tr>
-              <td colspan="14">الإجماليات ستظهر هنا بعد عرض الكشف.</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-
-      <div class="bottom-summary">
-        <div class="summary-item">
-          <span>عدد أيام الحضور</span>
-          <strong id="attendanceDays">0</strong>
-        </div>
-
-        <div class="summary-item">
-          <span>عدد أيام الغياب</span>
-          <strong id="absentDays">0</strong>
-        </div>
-
-        <div class="summary-item">
-          <span>قيمة ساعة الموظف</span>
-          <strong id="hourlyRate">0.00 جنيه</strong>
-        </div>
-      </div>
-
-      <div class="financial-summary">
-        <div class="financial-row">
-          <span>إجمالي الاستحقاقات</span>
-          <strong id="totalEntitlements">0.00 جنيه</strong>
-        </div>
-
-        <div class="financial-row">
-          <span>إجمالي الخصومات</span>
-          <strong id="totalDeductions">0.00 جنيه</strong>
-        </div>
-
-        <div class="financial-row net-row">
-          <span>صافي الراتب المستحق</span>
-          <strong id="netSalary">0.00 جنيه</strong>
-        </div>
-      </div>
-
-      <div class="invoice-actions">
+      <!-- أزرار التحكم والتصدير -->
+      <div class="invoice-actions no-print">
         <button class="btn btn-outline" id="printBtn" disabled>
           طباعة كشف الحساب
+        </button>
+        <button class="btn btn-outline" id="exportPngBtn" disabled>
+          تصدير صورة PNG
+        </button>
+        <button class="btn btn-outline" id="exportExcelBtn" disabled>
+          تصدير Excel
         </button>
         <button class="btn btn-success" id="registerBtn" disabled>
           تسجيل الفاتورة
@@ -139,7 +158,7 @@
       </div>
     </section>
 
-    <section class="panel archive-panel">
+    <section class="panel archive-panel no-print">
       <div class="section-heading">
         <div>
           <h2>أرشيف الفواتير</h2>
@@ -181,6 +200,386 @@
     </div>
   </div>
 
+  <!-- مكتبات التصدير -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+
+  <!-- السكربت الأساسي للنظام -->
   <script src="../JavaScript/invoice.js"></script>
+
+  <!-- سكربت المواءمة البصرية، دمج الإضافي والحوافز، وتصدير PNG و Excel -->
+  <script>
+    (function () {
+      const startInput = document.getElementById('startDate');
+      const endInput = document.getElementById('endDate');
+      const dispStart = document.getElementById('displayStartDate');
+      const dispEnd = document.getElementById('displayEndDate');
+      const printBtn = document.getElementById('printBtn');
+      const exportPngBtn = document.getElementById('exportPngBtn');
+      const exportExcelBtn = document.getElementById('exportExcelBtn');
+      const captureArea = document.getElementById('slipCaptureArea');
+
+      function formatDateSlash(val) {
+        if (!val) return '—';
+        return val.replace(/-/g, '/');
+      }
+
+      function syncDates() {
+        dispStart.textContent = formatDateSlash(startInput.value);
+        dispEnd.textContent = formatDateSlash(endInput.value);
+      }
+
+      startInput.addEventListener('change', syncDates);
+      endInput.addEventListener('change', syncDates);
+      document.getElementById('generateBtn').addEventListener('click', syncDates);
+
+      // مزامنة تفعيل أزرار PNG و Excel مع زر الطباعة
+      const btnObserver = new MutationObserver(() => {
+        const isDisabled = printBtn.disabled;
+        exportPngBtn.disabled = isDisabled;
+        exportExcelBtn.disabled = isDisabled;
+      });
+      btnObserver.observe(printBtn, { attributes: true, attributeFilter: ['disabled'] });
+
+      function parseNumeric(txt) {
+        if (!txt) return 0;
+        const clean = txt.replace(/,/g, '').replace(/جنيه|ج\.م/g, '').trim();
+        if (clean === '-' || clean === '—' || clean === '') return 0;
+        const n = parseFloat(clean);
+        return isNaN(n) ? 0 : n;
+      }
+
+      function formatCellVal(num) {
+        return num === 0 ? '-' : num.toFixed(2);
+      }
+
+      // معالجة الجدول: دمج عمود الإضافي (index 8) وعمود الحوافز (index 9) في عمود واحد + تنسيق الأصفار
+      function formatSlipTable() {
+        const rows = document.querySelectorAll('#shiftsTable tr, #invoiceTotals tr');
+        rows.forEach(tr => {
+          const cells = tr.children;
+
+          // إذا قام invoice.js بإدراج 14 عموداً، نقوم بدمج الإضافي (8) والحوافز (9) في خلية واحدة
+          if (cells.length === 14 && !tr.dataset.merged) {
+            const overtimeVal = parseNumeric(cells[8].textContent);
+            const bonusVal = parseNumeric(cells[9].textContent);
+            const combined = overtimeVal + bonusVal;
+
+            cells[8].textContent = formatCellVal(combined);
+            cells[9].remove(); // حذف الخلية الزائدة ليصبح الصف 13 عموداً
+            tr.dataset.merged = 'true';
+          }
+
+          // تحديث colspan للرسائل الفارغة إن وجدت
+          if (cells.length === 1 && cells[0].getAttribute('colspan') === '14') {
+            cells[0].setAttribute('colspan', '13');
+          }
+
+          // تنسيق الأصفار إلى شرطة (-) في الأعمدة المالية (من العمود 7 إلى 12)
+          if (cells.length === 13) {
+            for (let i = 7; i < 13; i++) {
+              const txt = cells[i].textContent.trim();
+              if (txt === '0' || txt === '0.00' || txt === '0.00 جنيه' || txt === '0.00 ج.م') {
+                cells[i].textContent = '-';
+              } else if (txt.includes('جنيه') || txt.includes('ج.م')) {
+                cells[i].textContent = txt.replace(/جنيه|ج\.م/g, '').trim();
+              }
+            }
+          }
+        });
+
+        // تنسيق أرقام الملخص السفلي لإزالة كلمة "جنيه"
+        ['hourlyRate', 'totalEntitlements', 'totalDeductions', 'netSalary'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el && (el.textContent.includes('جنيه') || el.textContent.includes('ج.م'))) {
+            el.textContent = el.textContent.replace(/جنيه|ج\.م/g, '').trim();
+          }
+        });
+
+        // تحويل الغياب 0 إلى شرطة (-) مثل الصورة
+        const absEl = document.getElementById('absentDays');
+        if (absEl && (absEl.textContent.trim() === '0' || absEl.textContent.trim() === 'غير متاح')) {
+          absEl.textContent = '-';
+        }
+      }
+
+      const panelObserver = new MutationObserver(() => {
+        panelObserver.disconnect();
+        formatSlipTable();
+        panelObserver.observe(captureArea, { childList: true, subtree: true, characterData: true });
+      });
+      panelObserver.observe(captureArea, { childList: true, subtree: true, characterData: true });
+
+      // 1. تصدير صورة PNG مطابقة للصورة بالملي
+      exportPngBtn.addEventListener('click', async () => {
+        if (typeof html2canvas === 'undefined') {
+          alert('مكتبة html2canvas غير محملة');
+          return;
+        }
+        const empName = document.getElementById('invoiceEmployee')?.textContent.trim() || 'كشف_حساب';
+        const safeName = empName.replace(/[\\/:*?"<>|]/g, '_');
+
+        // تثبيت العرض أثناء الالتقاط لضمان نفس أبعاد ونسب الصورة
+        captureArea.classList.add('capturing-mode');
+        try {
+          const canvas = await html2canvas(captureArea, {
+            scale: 2,
+            backgroundColor: '#ffffff',
+            useCORS: true,
+            logging: false
+          });
+          const link = document.createElement('a');
+          link.download = `${safeName}.png`;
+          link.href = canvas.toDataURL('image/png');
+          link.click();
+        } finally {
+          captureArea.classList.remove('capturing-mode');
+        }
+      });
+
+      // 2. تصدير Excel بنفس الشكل والتنسيق (13 عمود بعد دمج الإضافي والحوافز)
+      const EXCEL_COL_WIDTHS = [
+        13, // A: التاريخ
+        10, // B: اليوم
+        10, // C: الحالة
+        11, // D: الحضور
+        11, // E: الانصراف
+        11, // F: عدد ساعات
+        13, // G: عدد س الوردية
+        13, // H: قيمة الوردية
+        13, // I: اضافي وحوافز
+        10, // J: التأخير
+        12, // K: انصراف مبكر
+        10, // L: سلف
+        10  // M: خصم
+      ];
+
+      function fontStyle(size, bold = false, argb = 'FF000000') {
+        return { name: 'Arial', size, bold, color: { argb } };
+      }
+
+      function thinBorder(argb = 'FF000000') {
+        const side = { style: 'thin', color: { argb } };
+        return { top: side, bottom: side, left: side, right: side };
+      }
+
+      function parseNumOrDash(txt) {
+        if (!txt) return '-';
+        const cleaned = txt.replace(/,/g, '').replace(/جنيه|ج\.م/g, '').trim();
+        if (cleaned === '-' || cleaned === '—' || cleaned === '') return '-';
+        const n = parseFloat(cleaned);
+        return isNaN(n) ? cleaned : n;
+      }
+
+      exportExcelBtn.addEventListener('click', async () => {
+        if (typeof ExcelJS === 'undefined') {
+          alert('مكتبة ExcelJS غير محملة');
+          return;
+        }
+
+        const empName = document.getElementById('invoiceEmployee')?.textContent.trim() || '—';
+        const startDate = document.getElementById('displayStartDate')?.textContent.trim() || '—';
+        const endDate = document.getElementById('displayEndDate')?.textContent.trim() || '—';
+
+        const attDays = parseNumOrDash(document.getElementById('attendanceDays')?.textContent);
+        const absDays = parseNumOrDash(document.getElementById('absentDays')?.textContent);
+        const hourlyRate = parseNumOrDash(document.getElementById('hourlyRate')?.textContent);
+        const totalEnt = parseNumOrDash(document.getElementById('totalEntitlements')?.textContent);
+        const totalDed = parseNumOrDash(document.getElementById('totalDeductions')?.textContent);
+        const netSalary = parseNumOrDash(document.getElementById('netSalary')?.textContent);
+
+        const wb = new ExcelJS.Workbook();
+        const ws = wb.addWorksheet('كشف حساب', {
+          views: [{ rightToLeft: true }],
+          pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
+        });
+
+        EXCEL_COL_WIDTHS.forEach((w, idx) => {
+          ws.getColumn(idx + 1).width = w;
+        });
+
+        // الصف 1: التواريخ في المنتصف
+        ws.getRow(1).height = 22;
+        ws.mergeCells('D1:E1');
+        ws.getCell('D1').value = 'من تاريخ :';
+        ws.getCell('D1').font = fontStyle(11, true);
+        ws.getCell('D1').alignment = { horizontal: 'center', vertical: 'middle' };
+
+        ws.mergeCells('F1:G1');
+        ws.getCell('F1').value = startDate;
+        ws.getCell('F1').font = fontStyle(11, false);
+        ws.getCell('F1').alignment = { horizontal: 'center', vertical: 'middle' };
+
+        ws.mergeCells('H1:I1');
+        ws.getCell('H1').value = 'الى تاريخ :';
+        ws.getCell('H1').font = fontStyle(11, true);
+        ws.getCell('H1').alignment = { horizontal: 'center', vertical: 'middle' };
+
+        ws.mergeCells('J1:K1');
+        ws.getCell('J1').value = endDate;
+        ws.getCell('J1').font = fontStyle(11, false);
+        ws.getCell('J1').alignment = { horizontal: 'center', vertical: 'middle' };
+
+        // الصف 2: اسم الموظف يمين
+        ws.getRow(2).height = 26;
+        ws.mergeCells('A2:B2');
+        ws.getCell('A2').value = 'الموظف :';
+        ws.getCell('A2').font = fontStyle(14, true);
+        ws.getCell('A2').alignment = { horizontal: 'right', vertical: 'middle' };
+
+        ws.mergeCells('C2:G2');
+        ws.getCell('C2').value = empName;
+        ws.getCell('C2').font = fontStyle(14, true);
+        ws.getCell('C2').alignment = { horizontal: 'right', vertical: 'middle' };
+
+        // الصف 3: رأس الجدول (13 عمود)
+        const headers = [
+          'التاريخ', 'اليوم', 'الحالة', 'الحضور', 'الانصراف',
+          'عدد ساعات', 'عدد س الوردية', 'قيمة الوردية', 'اضافي وحوافز',
+          'التأخير', 'انصراف مبكر', 'سلف', 'خصم'
+        ];
+        const headerRow = ws.getRow(3);
+        headerRow.height = 24;
+        headers.forEach((hText, colIdx) => {
+          const cell = headerRow.getCell(colIdx + 1);
+          cell.value = hText;
+          cell.font = fontStyle(10, true);
+          cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+          cell.border = thinBorder();
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE9E9E9' } };
+        });
+
+        // صفوف البيانات
+        let rowNum = 4;
+        document.querySelectorAll('#shiftsTable tr').forEach(tr => {
+          const cells = Array.from(tr.children);
+          if (cells.length === 13) {
+            const excelRow = ws.getRow(rowNum);
+            excelRow.height = 20;
+            cells.forEach((td, colIdx) => {
+              const raw = td.textContent.trim();
+              const isTextCol = colIdx <= 4;
+              const val = isTextCol ? (raw || '-') : parseNumOrDash(raw);
+              const c = excelRow.getCell(colIdx + 1);
+              c.value = val;
+              c.font = fontStyle(10, false);
+              c.alignment = { horizontal: 'center', vertical: 'middle' };
+              c.border = thinBorder();
+              if (typeof val === 'number' && colIdx >= 5) {
+                c.numFmt = '0.00';
+              }
+            });
+            rowNum++;
+          }
+        });
+
+        // صف الإجماليات
+        const footCells = Array.from(document.querySelectorAll('#invoiceTotals tr:first-child td, #invoiceTotals tr:first-child th'));
+        if (footCells.length === 13) {
+          const footRow = ws.getRow(rowNum);
+          footRow.height = 22;
+          footCells.forEach((td, colIdx) => {
+            const raw = td.textContent.trim();
+            const val = colIdx <= 4 ? (raw || '') : parseNumOrDash(raw);
+            const c = footRow.getCell(colIdx + 1);
+            c.value = val;
+            c.font = fontStyle(10, true);
+            c.alignment = { horizontal: 'center', vertical: 'middle' };
+            c.border = thinBorder();
+            if (typeof val === 'number' && colIdx >= 5) {
+              c.numFmt = '0.00';
+            }
+          });
+          rowNum++;
+        }
+
+        // الملخص السفلي (3 أعمدة)
+        ws.getRow(rowNum).height = 8;
+        const sRow1 = rowNum + 1;
+        const sRow2 = rowNum + 2;
+        const sRow3 = rowNum + 3;
+
+        ws.getRow(sRow1).height = 22;
+        ws.getRow(sRow2).height = 22;
+        ws.getRow(sRow3).height = 25;
+
+        // اليمين: الحضور والغياب
+        ws.mergeCells(`A${sRow1}:B${sRow1}`);
+        ws.getCell(`A${sRow1}`).value = 'عدد ايام الحضور:';
+        ws.getCell(`A${sRow1}`).font = fontStyle(11, true);
+        ws.getCell(`A${sRow1}`).alignment = { horizontal: 'right', vertical: 'middle' };
+        ws.getCell(`C${sRow1}`).value = attDays;
+        ws.getCell(`C${sRow1}`).font = fontStyle(11, true);
+        ws.getCell(`C${sRow1}`).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        ws.mergeCells(`A${sRow2}:B${sRow2}`);
+        ws.getCell(`A${sRow2}`).value = 'عدد ايام الغياب:';
+        ws.getCell(`A${sRow2}`).font = fontStyle(11, true);
+        ws.getCell(`A${sRow2}`).alignment = { horizontal: 'right', vertical: 'middle' };
+        ws.getCell(`C${sRow2}`).value = absDays;
+        ws.getCell(`C${sRow2}`).font = fontStyle(11, true);
+        ws.getCell(`C${sRow2}`).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        // الوسط: قيمة ساعة الموظف
+        ws.mergeCells(`E${sRow1}:G${sRow1}`);
+        ws.getCell(`E${sRow1}`).value = 'قيمة ساعة الموظف :';
+        ws.getCell(`E${sRow1}`).font = fontStyle(11, true);
+        ws.getCell(`E${sRow1}`).alignment = { horizontal: 'right', vertical: 'middle' };
+        ws.getCell(`H${sRow1}`).value = hourlyRate;
+        ws.getCell(`H${sRow1}`).font = fontStyle(11, true);
+        ws.getCell(`H${sRow1}`).alignment = { horizontal: 'center', vertical: 'middle' };
+        if (typeof hourlyRate === 'number') ws.getCell(`H${sRow1}`).numFmt = '#,##0.00';
+
+        // اليسار: الاستحقاقات والاستقطاعات والصافي
+        ws.mergeCells(`J${sRow1}:K${sRow1}`);
+        ws.getCell(`J${sRow1}`).value = 'اجمالي الاستحقاقات :';
+        ws.getCell(`J${sRow1}`).font = fontStyle(12, true);
+        ws.getCell(`J${sRow1}`).alignment = { horizontal: 'right', vertical: 'middle' };
+        ws.mergeCells(`L${sRow1}:M${sRow1}`);
+        ws.getCell(`L${sRow1}`).value = totalEnt;
+        ws.getCell(`L${sRow1}`).font = fontStyle(12, true);
+        ws.getCell(`L${sRow1}`).alignment = { horizontal: 'center', vertical: 'middle' };
+        if (typeof totalEnt === 'number') ws.getCell(`L${sRow1}`).numFmt = '#,##0.00';
+
+        ws.mergeCells(`J${sRow2}:K${sRow2}`);
+        ws.getCell(`J${sRow2}`).value = 'اجمالي الاستقطاعات :';
+        ws.getCell(`J${sRow2}`).font = fontStyle(12, true);
+        ws.getCell(`J${sRow2}`).alignment = { horizontal: 'right', vertical: 'middle' };
+        ws.mergeCells(`L${sRow2}:M${sRow2}`);
+        ws.getCell(`L${sRow2}`).value = totalDed;
+        ws.getCell(`L${sRow2}`).font = fontStyle(12, true);
+        ws.getCell(`L${sRow2}`).alignment = { horizontal: 'center', vertical: 'middle' };
+        if (typeof totalDed === 'number') ws.getCell(`L${sRow2}`).numFmt = '#,##0.00';
+
+        ws.mergeCells(`J${sRow3}:K${sRow3}`);
+        ws.getCell(`J${sRow3}`).value = 'الصـــــــــــــافى :';
+        ws.getCell(`J${sRow3}`).font = fontStyle(13, true);
+        ws.getCell(`J${sRow3}`).alignment = { horizontal: 'right', vertical: 'middle' };
+        ws.mergeCells(`L${sRow3}:M${sRow3}`);
+        ws.getCell(`L${sRow3}`).value = netSalary;
+        ws.getCell(`L${sRow3}`).font = fontStyle(13, true);
+        ws.getCell(`L${sRow3}`).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getCell(`J${sRow3}`).border = { top: { style: 'medium', color: { argb: 'FF000000' } } };
+        ws.getCell(`K${sRow3}`).border = { top: { style: 'medium', color: { argb: 'FF000000' } } };
+        ws.getCell(`L${sRow3}`).border = { top: { style: 'medium', color: { argb: 'FF000000' } } };
+        ws.getCell(`M${sRow3}`).border = { top: { style: 'medium', color: { argb: 'FF000000' } } };
+        if (typeof netSalary === 'number') ws.getCell(`L${sRow3}`).numFmt = '#,##0.00';
+
+        const buffer = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buffer], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const safeName = empName.replace(/[\\/:*?"<>|]/g, '_');
+        a.href = url;
+        a.download = `${safeName}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      });
+    })();
+  </script>
 </body>
 </html>
