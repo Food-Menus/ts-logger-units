@@ -573,7 +573,9 @@ async function saveShift() {
       "success"
     );
 
-    clearCalculation();
+clearCalculation();
+
+await onEmployeeChange();
 
   } catch (error) {
     showMessage(error.message, "error");
