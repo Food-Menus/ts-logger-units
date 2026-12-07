@@ -1,8 +1,8 @@
 :root {
   --bg: #0b1120;
-  --panel: #111c30;
-  --panel-light: #17243b;
-  --border: #293a55;
+  --panel: hsl(219, 100%, 88%);
+  --panel-light: #d8d8d8;
+  --border: #ffffff;
   --text: #edf4ff;
   --muted: #9aabc2;
   --primary: #22c7d6;
