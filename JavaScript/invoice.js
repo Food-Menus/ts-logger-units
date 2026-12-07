@@ -136,37 +136,70 @@ function normalizeDate(value) {
   return text;
 }
 
-function normalizeTime(value, formattedValue = "") {
-  if (formattedValue) {
-    const formatted = String(formattedValue).trim();
 
-    if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(formatted)) {
-      return formatted;
-    }
+function normalizeTime(value, formattedValue = "") {
+  if (value === null || value === undefined || value === "") {
+    return "";
   }
 
-  if (!value) return "";
-
-  const text = String(value).trim();
-
-  const timeMatch = text.match(
-    /^Date\(\d+,\d+,\d+,(\d+),(\d+),(\d+)\)$/
-  );
-
-  if (timeMatch) {
+  // لو Google Sheets رجّع الوقت بصيغة Date object
+  if (value instanceof Date) {
     return [
-      String(Number(timeMatch[1])).padStart(2, "0"),
-      String(Number(timeMatch[2])).padStart(2, "0"),
-      String(Number(timeMatch[3])).padStart(2, "0")
+      String(value.getHours()).padStart(2, "0"),
+      String(value.getMinutes()).padStart(2, "0")
     ].join(":");
   }
 
-  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(text)) {
-    return text;
+  // استخدام القيمة المعروضة من Google Sheets لو كانت وقتًا
+  if (formattedValue) {
+    const formatted = String(formattedValue).trim();
+
+    const formattedMatch = formatted.match(
+      /(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i
+    );
+
+    if (formattedMatch) {
+      let hours = Number(formattedMatch[1]);
+      const minutes = formattedMatch[2];
+      const period = (formattedMatch[4] || "").toUpperCase();
+
+      if (period === "PM" && hours < 12) hours += 12;
+      if (period === "AM" && hours === 12) hours = 0;
+
+      return `${String(hours).padStart(2, "0")}:${minutes}`;
+    }
+  }
+
+  const text = String(value).trim();
+
+  // صيغة Google Visualization Date
+  const dateMatch = text.match(
+    /^Date\((\d+),(\d+),(\d+),(\d+),(\d+),(\d+)\)$/
+  );
+
+  if (dateMatch) {
+    return `${String(Number(dateMatch[4])).padStart(2, "0")}:${String(Number(dateMatch[5])).padStart(2, "0")}`;
+  }
+
+  // صيغة Sat Dec 30 1899 08:30:00
+  const jsDateMatch = text.match(
+    /1899.*?(\d{1,2}):(\d{2})(?::\d{2})?/
+  );
+
+  if (jsDateMatch) {
+    return `${String(Number(jsDateMatch[1])).padStart(2, "0")}:${jsDateMatch[2]}`;
+  }
+
+  // صيغة 08:30 أو 08:30:00
+  const timeMatch = text.match(/^(\d{1,2}):(\d{2})/);
+
+  if (timeMatch) {
+    return `${String(Number(timeMatch[1])).padStart(2, "0")}:${timeMatch[2]}`;
   }
 
   return text;
 }
+
 
 function convertGvizCell(cell, columnName) {
   if (!cell || cell.v === null || cell.v === undefined) {
