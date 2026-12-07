@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>التعاملات المالية | TS-Logger</title>
+  <link rel="stylesheet" href="../CSS/transactions.css">
+</head>
+<body>
+  <main class="container">
+    <header class="page-header">
+      <div>
+        <span class="brand">TS-LOGGER</span>
+        <h1>التعاملات المالية</h1>
+        <p>إدارة المكافآت والسلف والخصومات الخاصة بالورديات.</p>
+      </div>
+      <a class="secondary-btn" href="shifts.html">← إنشاء وردية</a>
+    </header>
+
+    <div id="message" class="message hidden"></div>
+
+    <section class="panel">
+      <h2>اختيار الوردية</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="shiftDate">تاريخ بداية الوردية</label>
+          <input type="date" id="shiftDate">
+        </div>
+        <div class="field">
+          <label for="shiftSelect">الوردية</label>
+          <select id="shiftSelect">
+            <option value="">اختر التاريخ أولًا</option>
+          </select>
+        </div>
+      </div>
+      <div id="shiftInfo" class="shift-info">اختر وردية لعرض تفاصيلها.</div>
+    </section>
+
+    <section class="panel">
+      <h2 id="formTitle">إضافة معاملة مالية</h2>
+
+      <input type="hidden" id="transactionId">
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="transactionType">نوع المعاملة</label>
+          <select id="transactionType">
+            <option value="BONUS">مكافأة</option>
+            <option value="ADVANCE">سلفة</option>
+            <option value="DISCOUNT">خصم</option>
+          </select>
+        </div>
+
+        <div class="field" id="unitField">
+          <label for="unit">طريقة حساب الخصم</label>
+          <select id="unit">
+            <option value="AMOUNT">مبلغ ثابت</option>
+            <option value="MINUTE">عدد دقائق</option>
+            <option value="HOUR">عدد ساعات</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="value">القيمة</label>
+          <input type="number" id="value" min="0.01" step="0.01" placeholder="أدخل القيمة">
+        </div>
+
+        <div class="field full">
+          <label for="reason">سبب المعاملة</label>
+          <textarea id="reason" rows="3" placeholder="اكتب سبب المكافأة أو السلفة أو الخصم"></textarea>
+        </div>
+      </div>
+
+      <div id="amountPreview" class="amount-preview">قيمة المعاملة: —</div>
+
+      <div class="form-actions">
+        <button id="saveTransactionBtn" class="primary-btn" type="button">حفظ المعاملة</button>
+        <button id="cancelEditBtn" class="secondary-btn hidden" type="button">إلغاء التعديل</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading">
+        <h2>المعاملات المسجلة</h2>
+        <button id="refreshBtn" class="secondary-btn" type="button">تحديث</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>النوع</th>
+              <th>طريقة الحساب</th>
+              <th>القيمة المدخلة</th>
+              <th>المبلغ</th>
+              <th>السبب</th>
+              <th>الإجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="transactionsBody">
+            <tr><td colspan="6" class="empty">اختر وردية لعرض المعاملات.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>ملخص الوردية المالي</h2>
+      <div class="summary-grid">
+        <div class="summary-card">
+          <span>صافي الوردية الأساسي</span>
+          <strong id="baseNet">—</strong>
+        </div>
+        <div class="summary-card">
+          <span>إجمالي المكافآت</span>
+          <strong id="bonusTotal">—</strong>
+        </div>
+        <div class="summary-card">
+          <span>إجمالي السلف</span>
+          <strong id="advanceTotal">—</strong>
+        </div>
+        <div class="summary-card">
+          <span>إجمالي الخصومات</span>
+          <strong id="discountTotal">—</strong>
+        </div>
+      </div>
+
+      <div class="net-card">
+        <span>صافي الوردية النهائي</span>
+        <strong id="finalNet">—</strong>
+      </div>
+    </section>
+  </main>
+
+  <script src="../JavaScript/transactions.js"></script>
+</body>
+</html>

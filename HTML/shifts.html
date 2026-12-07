@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>إدارة الورديات | TS-Logger</title>
+  <link rel="stylesheet" href="../CSS/shifts.css">
+</head>
+<body>
+  <main class="container">
+    <header class="page-header">
+      <div>
+        <span class="brand">TS-LOGGER</span>
+        <h1>إنشاء وردية جديدة</h1>
+        <p>تسجيل الوردية وحساب المستحقات بناءً على البصمات المعتمدة.</p>
+      </div>
+      <a class="secondary-btn" href="transactions.html">التعاملات المالية ←</a>
+    </header>
+
+    <div id="message" class="message hidden"></div>
+
+    <section class="panel">
+      <h2>بيانات الموظف</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="employee">الموظف</label>
+          <select id="employee">
+            <option value="">جاري تحميل الموظفين...</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>أجر الساعة</label>
+          <input id="hourlyRate" readonly placeholder="يظهر تلقائيًا">
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>البصمات المعتمدة</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="attendance">بصمة الحضور</label>
+          <select id="attendance" disabled>
+            <option value="">اختر الموظف أولًا</option>
+          </select>
+          <small id="attendanceInfo">التاريخ والوقت سيظهران هنا.</small>
+        </div>
+        <div class="field">
+          <label for="departure">بصمة الانصراف</label>
+          <select id="departure" disabled>
+            <option value="">اختر الموظف أولًا</option>
+          </select>
+          <small id="departureInfo">التاريخ والوقت سيظهران هنا.</small>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>بيانات الوردية المخططة</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="plannedDate">تاريخ بداية الوردية</label>
+          <input type="date" id="plannedDate">
+        </div>
+        <div class="field">
+          <label for="plannedTime">وقت بداية الوردية</label>
+          <input type="time" id="plannedTime">
+        </div>
+        <div class="field">
+          <label for="plannedHours">عدد ساعات الوردية</label>
+          <input type="number" id="plannedHours" min="0.1" max="24" step="0.1" placeholder="مثال: 8">
+        </div>
+      </div>
+      <div class="hint">النظام يحسب نهاية الوردية تلقائيًا، ويدعم الورديات التي تنتهي في اليوم التالي.</div>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading">
+        <h2>ملخص الحسابات</h2>
+        <button id="calculateBtn" class="secondary-btn" type="button">حساب مبدئي</button>
+      </div>
+
+      <div class="summary-grid">
+        <div class="summary-card">
+          <span>مدة العمل الفعلية</span>
+          <strong id="actualDuration">—</strong>
+        </div>
+        <div class="summary-card">
+          <span>التأخير</span>
+          <strong id="lateMinutes">—</strong>
+        </div>
+        <div class="summary-card">
+          <span>خصم التأخير × 2</span>
+          <strong id="lateDeduction">—</strong>
+        </div>
+        <div class="summary-card">
+          <span>الانصراف المبكر</span>
+          <strong id="earlyMinutes">—</strong>
+        </div>
+        <div class="summary-card">
+          <span>خصم الانصراف × 2</span>
+          <strong id="earlyDeduction">—</strong>
+        </div>
+        <div class="summary-card">
+          <span>قيمة الوردية المخططة</span>
+          <strong id="plannedAmount">—</strong>
+        </div>
+      </div>
+
+      <div class="net-card">
+        <span>الصافي الأساسي قبل التعاملات المالية</span>
+        <strong id="baseNet">—</strong>
+      </div>
+
+      <button id="saveShiftBtn" class="primary-btn" type="button">
+        حفظ الوردية
+      </button>
+    </section>
+  </main>
+
+  <script src="../JavaScript/shifts.js"></script>
+</body>
+</html>
