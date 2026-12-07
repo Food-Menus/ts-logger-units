@@ -3,16 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>إدارة الورديات | TS-Logger</title>
+  <title>إنشاء وردية | TS-Logger</title>
   <link rel="stylesheet" href="../CSS/shifts.css">
 </head>
 <body>
   <main class="container">
+
     <header class="page-header">
       <div>
         <span class="brand">TS-LOGGER</span>
         <h1>إنشاء وردية جديدة</h1>
-        <p>تسجيل الوردية وحساب المستحقات بناءً على البصمات المعتمدة.</p>
+        <p>اختر الموظف والبصمات، ثم حدد موعد الوردية واحسب المستحقات.</p>
       </div>
       <a class="secondary-btn" href="transactions.html">التعاملات المالية ←</a>
     </header>
@@ -21,101 +22,179 @@
 
     <section class="panel">
       <h2>بيانات الموظف</h2>
+
       <div class="form-grid">
         <div class="field">
-          <label for="employee">الموظف</label>
+          <label for="employee">اسم الموظف</label>
           <select id="employee">
             <option value="">جاري تحميل الموظفين...</option>
           </select>
         </div>
+
         <div class="field">
-          <label>أجر الساعة</label>
+          <label for="hourlyRate">أجر الساعة</label>
           <input id="hourlyRate" readonly placeholder="يظهر تلقائيًا">
         </div>
       </div>
     </section>
 
     <section class="panel">
-      <h2>البصمات المعتمدة</h2>
+      <h2>اختيار البصمات المعتمدة</h2>
+
       <div class="form-grid">
         <div class="field">
           <label for="attendance">بصمة الحضور</label>
           <select id="attendance" disabled>
             <option value="">اختر الموظف أولًا</option>
           </select>
-          <small id="attendanceInfo">التاريخ والوقت سيظهران هنا.</small>
+          <div id="attendanceInfo" class="punch-info">
+            لم يتم اختيار بصمة حضور.
+          </div>
         </div>
+
         <div class="field">
           <label for="departure">بصمة الانصراف</label>
           <select id="departure" disabled>
             <option value="">اختر الموظف أولًا</option>
           </select>
-          <small id="departureInfo">التاريخ والوقت سيظهران هنا.</small>
+          <div id="departureInfo" class="punch-info">
+            لم يتم اختيار بصمة انصراف.
+          </div>
         </div>
+      </div>
+
+      <div class="hint">
+        تظهر هنا البصمات المعتمدة فقط، مع يوم وتاريخ ووقت كل بصمة.
       </div>
     </section>
 
     <section class="panel">
-      <h2>بيانات الوردية المخططة</h2>
+      <h2>موعد الوردية المخطط</h2>
+
       <div class="form-grid">
         <div class="field">
-          <label for="plannedDate">تاريخ بداية الوردية</label>
-          <input type="date" id="plannedDate">
+          <label>تاريخ بداية الوردية</label>
+          <div id="plannedDateDisplay" class="date-display">
+            سيتم تحديده من تاريخ بصمة الحضور
+          </div>
+          <small>تاريخ الوردية يعتمد تلقائيًا على بصمة الحضور.</small>
         </div>
+
         <div class="field">
-          <label for="plannedTime">وقت بداية الوردية</label>
-          <input type="time" id="plannedTime">
+          <label>وقت بداية الوردية</label>
+
+          <div class="time-inputs">
+            <div>
+              <label for="plannedHour" class="sub-label">الساعة</label>
+              <input
+                id="plannedHour"
+                type="number"
+                min="1"
+                max="12"
+                placeholder="8"
+                inputmode="numeric"
+              >
+            </div>
+
+            <div>
+              <label for="plannedMinute" class="sub-label">الدقائق</label>
+              <input
+                id="plannedMinute"
+                type="number"
+                min="0"
+                max="59"
+                placeholder="00"
+                value="00"
+                inputmode="numeric"
+              >
+            </div>
+
+            <div>
+              <label for="plannedPeriod" class="sub-label">الفترة</label>
+              <select id="plannedPeriod">
+                <option value="AM">صباحًا (ص)</option>
+                <option value="PM">مساءً (م)</option>
+              </select>
+            </div>
+          </div>
+
+          <small>مثال: 8 و30 وصباحًا، أو 9 ومساءً.</small>
         </div>
+
         <div class="field">
           <label for="plannedHours">عدد ساعات الوردية</label>
-          <input type="number" id="plannedHours" min="0.1" max="24" step="0.1" placeholder="مثال: 8">
+          <input
+            id="plannedHours"
+            type="number"
+            min="0.1"
+            max="24"
+            step="0.1"
+            placeholder="مثال: 8"
+            inputmode="decimal"
+          >
         </div>
       </div>
-      <div class="hint">النظام يحسب نهاية الوردية تلقائيًا، ويدعم الورديات التي تنتهي في اليوم التالي.</div>
+
+      <div class="hint">
+        مثال: إذا كانت بصمة الحضور الساعة 8:05 ص، يمكنك تحديد بداية الوردية الساعة 8:00 ص.
+        النظام يحسب التأخير تلقائيًا عند الضغط على زر الحساب.
+      </div>
     </section>
 
     <section class="panel">
-      <div class="section-heading">
-        <h2>ملخص الحسابات</h2>
-        <button id="calculateBtn" class="secondary-btn" type="button">حساب مبدئي</button>
+      <h2>حساب الوردية</h2>
+
+      <div class="calculate-area">
+        <p>بعد تحديد البصمات وموعد الوردية، اضغط لحساب التفاصيل.</p>
+        <button id="calculateBtn" class="primary-btn" type="button">
+          حساب الوردية
+        </button>
       </div>
 
-      <div class="summary-grid">
-        <div class="summary-card">
-          <span>مدة العمل الفعلية</span>
-          <strong id="actualDuration">—</strong>
-        </div>
-        <div class="summary-card">
-          <span>التأخير</span>
-          <strong id="lateMinutes">—</strong>
-        </div>
-        <div class="summary-card">
-          <span>خصم التأخير × 2</span>
-          <strong id="lateDeduction">—</strong>
-        </div>
-        <div class="summary-card">
-          <span>الانصراف المبكر</span>
-          <strong id="earlyMinutes">—</strong>
-        </div>
-        <div class="summary-card">
-          <span>خصم الانصراف × 2</span>
-          <strong id="earlyDeduction">—</strong>
-        </div>
-        <div class="summary-card">
-          <span>قيمة الوردية المخططة</span>
-          <strong id="plannedAmount">—</strong>
-        </div>
-      </div>
+      <div id="calculationResults" class="hidden">
+        <div class="summary-grid">
+          <div class="summary-card">
+            <span>مدة العمل الفعلية</span>
+            <strong id="actualDuration">—</strong>
+          </div>
 
-      <div class="net-card">
-        <span>الصافي الأساسي قبل التعاملات المالية</span>
-        <strong id="baseNet">—</strong>
-      </div>
+          <div class="summary-card">
+            <span>التأخير</span>
+            <strong id="lateMinutes">—</strong>
+          </div>
 
-      <button id="saveShiftBtn" class="primary-btn" type="button">
-        حفظ الوردية
-      </button>
+          <div class="summary-card">
+            <span>خصم التأخير × 2</span>
+            <strong id="lateDeduction">—</strong>
+          </div>
+
+          <div class="summary-card">
+            <span>الانصراف المبكر</span>
+            <strong id="earlyMinutes">—</strong>
+          </div>
+
+          <div class="summary-card">
+            <span>خصم الانصراف × 2</span>
+            <strong id="earlyDeduction">—</strong>
+          </div>
+
+          <div class="summary-card">
+            <span>قيمة الوردية المخططة</span>
+            <strong id="plannedAmount">—</strong>
+          </div>
+        </div>
+
+        <div class="net-card">
+          <span>الصافي الأساسي قبل التعاملات المالية</span>
+          <strong id="baseNet">—</strong>
+        </div>
+
+        <button id="saveShiftBtn" class="primary-btn save-btn" type="button">
+          حفظ الوردية
+        </button>
+      </div>
     </section>
+
   </main>
 
   <script src="../JavaScript/shifts.js"></script>
