@@ -1,4 +1,4 @@
-const API_URL = "https://script.google.com/macros/s/AKfycbwueiFOHa5OzVg74h0aWpgkfSC43yo52-QhDtZ49eKDZnqjpzQ1DGsGk6nXq3IrY_V6/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzEnBOD4FlLb8KR3aEHnO3nIcIqlrB2WNQgE1MFO-BK5nkqa9njT-4n61NVyH1yoSoD/exec";
 
 const $ = id => document.getElementById(id);
 
