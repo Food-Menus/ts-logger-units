@@ -1,0 +1,272 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>فواتير الموظفين | TS Logger</title>
+
+  <link rel="stylesheet" href="../CSS/invoice.css">
+
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="../JavaScript/invoice.js" defer></script>
+</head>
+
+<body>
+
+  <main class="container">
+
+    <header class="page-header no-print">
+      <div>
+        <h1>TS Logger System</h1>
+        <p>إدارة فواتير وحسابات الموظفين</p>
+      </div>
+      <span class="system-label">Invoices Management</span>
+    </header>
+
+    <nav class="navigation no-print">
+      <a href="index.html">الرئيسية</a>
+      <a href="attendance.html">الحضور والانصراف</a>
+      <a href="shifts.html">الورديات</a>
+      <a href="adjustments.html">التسويات المالية</a>
+      <a href="invoice.html" class="active">الفواتير</a>
+    </nav>
+
+    <!-- إنشاء الفاتورة -->
+    <section class="panel no-print">
+
+      <div class="section-heading">
+        <div>
+          <h2>إنشاء فاتورة</h2>
+          <p>اختر الموظف والفترة المطلوبة لعرض جميع شيفتاته</p>
+        </div>
+        <span class="readonly-label">Shifts: Read Only</span>
+      </div>
+
+      <div class="filters-grid">
+
+        <div class="field">
+          <label for="employeeSelect">الموظف</label>
+          <select id="employeeSelect">
+            <option value="">جاري تحميل الموظفين...</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="startDate">من تاريخ</label>
+          <input type="date" id="startDate">
+        </div>
+
+        <div class="field">
+          <label for="endDate">إلى تاريخ</label>
+          <input type="date" id="endDate">
+        </div>
+
+      </div>
+
+      <div class="actions">
+        <button id="generateInvoiceBtn" class="btn primary">
+          إنشاء الفاتورة
+        </button>
+
+        <button id="saveInvoiceBtn" class="btn success" disabled>
+          تسجيل الفاتورة
+        </button>
+
+        <button id="exportExcelBtn" class="btn secondary" disabled>
+          تنزيل Excel
+        </button>
+
+        <button id="exportPngBtn" class="btn secondary" disabled>
+          تنزيل PNG
+        </button>
+
+        <button id="printInvoiceBtn" class="btn secondary" disabled>
+          طباعة
+        </button>
+      </div>
+
+      <div id="invoiceMessage" class="message"></div>
+
+    </section>
+
+
+    <!-- الفاتورة -->
+    <section id="invoicePaper" class="invoice-paper">
+
+      <div class="invoice-heading">
+        <div>
+          <h2>كشف حساب موظف</h2>
+          <p>Employee Financial Statement</p>
+        </div>
+
+        <div class="invoice-number">
+          <span>رقم الفاتورة</span>
+          <strong id="displayInvoiceID">غير مسجلة</strong>
+        </div>
+      </div>
+
+      <div class="invoice-information">
+
+        <div>
+          <span>اسم الموظف</span>
+          <strong id="infoEmployeeName">—</strong>
+        </div>
+
+        <div>
+          <span>كود الموظف</span>
+          <strong id="infoEmployeeCode">—</strong>
+        </div>
+
+        <div>
+          <span>من تاريخ</span>
+          <strong id="displayStartDate">—</strong>
+        </div>
+
+        <div>
+          <span>إلى تاريخ</span>
+          <strong id="displayEndDate">—</strong>
+        </div>
+
+      </div>
+
+      <div class="table-container">
+
+        <table id="invoiceTable">
+
+          <thead>
+            <tr>
+              <th>التاريخ</th>
+              <th>اليوم</th>
+              <th>الحالة</th>
+              <th>الحضور</th>
+              <th>الانصراف</th>
+              <th>ساعات العمل</th>
+              <th>ساعات الوردية</th>
+              <th>قيمة الوردية</th>
+              <th>إضافي</th>
+              <th>حوافز</th>
+              <th>التأخير</th>
+              <th>انصراف مبكر</th>
+              <th>السلف</th>
+              <th>خصومات أخرى</th>
+            </tr>
+          </thead>
+
+          <tbody id="invoiceTableBody">
+            <tr>
+              <td colspan="14" class="empty-cell">
+                اختر الموظف والفترة ثم اضغط إنشاء الفاتورة
+              </td>
+            </tr>
+          </tbody>
+
+          <tfoot id="invoiceTableFooter"></tfoot>
+
+        </table>
+
+      </div>
+
+      <div class="invoice-summary">
+
+        <div class="summary-card">
+          <span>أيام الحضور</span>
+          <strong id="attendanceDays">0</strong>
+        </div>
+
+        <div class="summary-card">
+          <span>أيام الغياب</span>
+          <strong id="absenceDays">0</strong>
+        </div>
+
+        <div class="summary-card">
+          <span>أجر الساعة</span>
+          <strong id="hourlyRate">0.00</strong>
+        </div>
+
+        <div class="summary-card">
+          <span>إجمالي الاستحقاقات</span>
+          <strong id="totalEntitlements">0.00</strong>
+        </div>
+
+        <div class="summary-card">
+          <span>إجمالي الاستقطاعات</span>
+          <strong id="totalDeductions">0.00</strong>
+        </div>
+
+        <div class="summary-card net-card">
+          <span>صافي الحساب</span>
+          <strong id="netSalary">0.00</strong>
+        </div>
+
+      </div>
+
+      <div class="invoice-footer">
+        <span>TS Logger System</span>
+        <span id="invoiceGeneratedAt">—</span>
+      </div>
+
+    </section>
+
+
+    <!-- أرشيف الفواتير -->
+    <section class="panel archive-panel no-print">
+
+      <div class="section-heading">
+        <div>
+          <h2>أرشيف الفواتير</h2>
+          <p>الفواتير التي تم تسجيلها مسبقًا</p>
+        </div>
+
+        <button id="refreshArchiveBtn" class="btn secondary">
+          تحديث الأرشيف
+        </button>
+      </div>
+
+      <div class="archive-filter">
+        <label for="archiveStatus">حالة الدفع</label>
+
+        <select id="archiveStatus">
+          <option value="ALL">كل الفواتير</option>
+          <option value="PAID">مدفوعة</option>
+          <option value="UNPAID">غير مدفوعة</option>
+        </select>
+      </div>
+
+      <div class="table-container">
+
+        <table class="archive-table">
+
+          <thead>
+            <tr>
+              <th>رقم الفاتورة</th>
+              <th>الموظف</th>
+              <th>من تاريخ</th>
+              <th>إلى تاريخ</th>
+              <th>صافي الحساب</th>
+              <th>حالة الدفع</th>
+              <th>التفاصيل</th>
+            </tr>
+          </thead>
+
+          <tbody id="archiveTableBody">
+            <tr>
+              <td colspan="7" class="empty-cell">
+                جاري تحميل الأرشيف...
+              </td>
+            </tr>
+          </tbody>
+
+        </table>
+
+      </div>
+
+      <div id="archiveMessage" class="message"></div>
+
+    </section>
+
+  </main>
+
+</body>
+</html>
