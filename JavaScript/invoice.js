@@ -1,55 +1,43 @@
 
-/****************************************************
- * TS LOGGER - INVOICES FRONTEND
- ****************************************************/
+/* =====================================
+   TS-LOGGER - INVOICE MODULE
+===================================== */
 
 const API_CONFIG = {
-  // API المشروع القديم: قراءة الموظفين والشيفتات فقط
-  SHIFTS_API:
-    "https://script.google.com/macros/s/AKfycbzKyPWC183qOzCeX0FH4eEC-e3QAnaiaKydKkIpDoUwNiFUkFnV2JJLIhWwHkAcXuoF/exec",
+  EMPLOYEES_SHEET_ID:
+    "1L4wDun9sBgLMdZkA5lqDt2Cgi8B4-lvJTqepq_0nsrw",
 
-  // ضع هنا رابط Web App الخاص بمشروع Invoices الجديد بعد نشره
-  INVOICES_API:
-    "https://script.google.com/macros/s/AKfycbzKyPWC183qOzCeX0FH4eEC-e3QAnaiaKydKkIpDoUwNiFUkFnV2JJLIhWwHkAcXuoF/exec"
+  EMPLOYEES_SHEET_NAME: "Employees",
+
+  SHIFTS_SHEET_ID:
+    "1dhpJ4DcGS6gmE4UG5PlxMKtnsNOEca4ut7ssE7zN0Wg",
+
+  SHIFTS_SHEET_NAME: "Shifts",
+
+  // ضع هنا رابط Web App الجديد الخاص بمشروع Invoices
+  INVOICES_API: "https://script.google.com/macros/s/AKfycbzKyPWC183qOzCeX0FH4eEC-e3QAnaiaKydKkIpDoUwNiFUkFnV2JJLIhWwHkAcXuoF/exec"
 };
-
-
-/****************************************************
- * STATE
- ****************************************************/
 
 let employees = [];
 let allShifts = [];
 let currentInvoice = null;
-let archiveInvoices = [];
 
-const $ = id => document.getElementById(id);
+/* =====================================
+   HELPERS
+===================================== */
 
-
-/****************************************************
- * GENERAL HELPERS
- ****************************************************/
+function $(id) {
+  return document.getElementById(id);
+}
 
 function numberValue(value) {
-  if (value === null || value === undefined || value === "") {
-    return 0;
-  }
-
-  const result = Number(
-    String(value).replace(/,/g, "")
-  );
-
-  return Number.isFinite(result) ? result : 0;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
 }
 
-
-function money(value) {
-  return numberValue(value).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
+function formatMoney(value) {
+  return numberValue(value).toFixed(2);
 }
-
 
 function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -61,1472 +49,759 @@ function escapeHTML(value) {
   })[char]);
 }
 
-
-function showMessage(message, type = "") {
-  const element = $("invoiceMessage");
-
-  element.textContent = message;
-  element.className = "message";
-
-  if (type === "success") {
-    element.classList.add("success-message");
-  }
-
-  if (type === "error") {
-    element.classList.add("error-message");
-  }
-}
-
-
-function showArchiveMessage(message, type = "") {
-  const element = $("archiveMessage");
+function showMessage(message, type = "success") {
+  const element = $("message");
 
   element.textContent = message;
-  element.className = "message";
-
-  if (type === "success") {
-    element.classList.add("success-message");
-  }
-
-  if (type === "error") {
-    element.classList.add("error-message");
-  }
+  element.className = `message ${type}`;
 }
 
-
-function invoiceApiReady() {
-  return (
-    API_CONFIG.INVOICES_API &&
-    API_CONFIG.INVOICES_API.startsWith("https://") &&
-    !API_CONFIG.INVOICES_API.includes("PASTE_")
-  );
+function hideMessage() {
+  $("message").className = "message hidden";
 }
 
+function normalizeDate(value) {
+  if (!value) return "";
 
-async function getJSON(url) {
-  const response = await fetch(url, {
-    method: "GET",
-    cache: "no-store"
-  });
+  if (value instanceof Date) {
+    return [
+      value.getFullYear(),
+      String(value.getMonth() + 1).padStart(2, "0"),
+      String(value.getDate()).padStart(2, "0")
+    ].join("-");
+  }
+
+  const text = String(value).trim();
+
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) {
+    return text.substring(0, 10);
+  }
+
+  const parsed = new Date(text);
+
+  if (!Number.isNaN(parsed.getTime())) {
+    return [
+      parsed.getFullYear(),
+      String(parsed.getMonth() + 1).padStart(2, "0"),
+      String(parsed.getDate()).padStart(2, "0")
+    ].join("-");
+  }
+
+  return text;
+}
+
+function convertGvizValue(value) {
+  if (value === null || value === undefined) return "";
+
+  if (typeof value === "string") {
+    const dateMatch = value.match(
+      /^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?\)$/
+    );
+
+    if (dateMatch) {
+      const [, year, month, day, hour, minute, second] = dateMatch;
+
+      const date = new Date(
+        Number(year),
+        Number(month),
+        Number(day),
+        Number(hour || 0),
+        Number(minute || 0),
+        Number(second || 0)
+      );
+
+      if (Number(year) === 1899) {
+        return [
+          String(date.getHours()).padStart(2, "0"),
+          String(date.getMinutes()).padStart(2, "0"),
+          String(date.getSeconds()).padStart(2, "0")
+        ].join(":");
+      }
+
+      return normalizeDate(date);
+    }
+  }
+
+  return value;
+}
+
+/* =====================================
+   GOOGLE SHEETS GVIZ READER
+===================================== */
+
+async function readGoogleSheet(sheetID, sheetName) {
+  const url =
+    `https://docs.google.com/spreadsheets/d/${sheetID}/gviz/tq` +
+    `?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
+
+  const response = await fetch(url);
 
   if (!response.ok) {
-    throw new Error(`HTTP Error: ${response.status}`);
+    throw new Error(`Google Sheets Error: ${response.status}`);
+  }
+
+  const responseText = await response.text();
+
+  const start = responseText.indexOf("{");
+  const end = responseText.lastIndexOf("}");
+
+  if (start === -1 || end === -1) {
+    throw new Error("Invalid Google Sheets response");
+  }
+
+  const result = JSON.parse(
+    responseText.substring(start, end + 1)
+  );
+
+  if (!result.table) {
+    throw new Error("Unable to read the spreadsheet table");
+  }
+
+  const columns = result.table.cols.map((column, index) => {
+    return column.label || `Column${index}`;
+  });
+
+  return result.table.rows.map(row => {
+    const item = {};
+
+    row.c.forEach((cell, index) => {
+      if (index >= columns.length) return;
+
+      const value = cell ? cell.v : "";
+
+      item[columns[index]] = convertGvizValue(value);
+    });
+
+    return item;
+  });
+}
+
+/* =====================================
+   INVOICES API
+===================================== */
+
+async function invoiceAPI(action, data = {}) {
+  if (
+    !API_CONFIG.INVOICES_API ||
+    API_CONFIG.INVOICES_API.includes("PUT_YOUR")
+  ) {
+    throw new Error("ضع رابط Apps Script الجديد في INVOICES_API");
+  }
+
+  const isReadAction = ["list", "get"].includes(action);
+
+  let url = API_CONFIG.INVOICES_API;
+  const options = {};
+
+  if (isReadAction) {
+    const params = new URLSearchParams({
+      action,
+      ...data
+    });
+
+    url += `?${params.toString()}`;
+  } else {
+    options.method = "POST";
+    options.headers = {
+      "Content-Type": "text/plain;charset=utf-8"
+    };
+
+    options.body = JSON.stringify({
+      action,
+      ...data
+    });
+  }
+
+  const response = await fetch(url, options);
+
+  if (!response.ok) {
+    throw new Error(`Invoices API Error: ${response.status}`);
   }
 
   const result = await response.json();
 
-  if (result.success === false) {
+  if (!result.success) {
     throw new Error(result.message || "API request failed");
   }
 
   return result;
 }
 
-
-async function postJSON(url, body) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "text/plain;charset=utf-8"
-    },
-    body: JSON.stringify(body)
-  });
-
-  if (!response.ok) {
-    throw new Error(`HTTP Error: ${response.status}`);
-  }
-
-  const result = await response.json();
-
-  if (!result.success) {
-    throw new Error(result.message || "Request failed");
-  }
-
-  return result;
-}
-
-
-function extractArray(response) {
-  if (Array.isArray(response)) {
-    return response;
-  }
-
-  if (Array.isArray(response.data)) {
-    return response.data;
-  }
-
-  if (Array.isArray(response.employees)) {
-    return response.employees;
-  }
-
-  if (Array.isArray(response.shifts)) {
-    return response.shifts;
-  }
-
-  if (response.data && Array.isArray(response.data.rows)) {
-    return response.data.rows;
-  }
-
-  if (response.data && Array.isArray(response.data.shifts)) {
-    return response.data.shifts;
-  }
-
-  return [];
-}
-
-
-/****************************************************
- * DATE HELPERS
- ****************************************************/
-
-function parseDate(value) {
-  if (!value) return null;
-
-  if (value instanceof Date) {
-    return new Date(
-      value.getFullYear(),
-      value.getMonth(),
-      value.getDate()
-    );
-  }
-
-  const text = String(value).trim();
-
-  // YYYY-MM-DD أو تاريخ ISO
-  const isoMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
-
-  if (isoMatch) {
-    return new Date(
-      Number(isoMatch[1]),
-      Number(isoMatch[2]) - 1,
-      Number(isoMatch[3])
-    );
-  }
-
-  const date = new Date(text);
-
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-
-  return new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate()
-  );
-}
-
-
-function dateKey(value) {
-  const date = parseDate(value);
-
-  if (!date) return "";
-
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
-
-function formatDate(value) {
-  const date = parseDate(value);
-
-  if (!date) return "—";
-
-  return date.toLocaleDateString("en-GB");
-}
-
-
-function dayName(value) {
-  const date = parseDate(value);
-
-  if (!date) return "—";
-
-  return new Intl.DateTimeFormat("ar-EG", {
-    weekday: "long"
-  }).format(date);
-}
-
-
-function daysBetweenInclusive(start, end) {
-  const first = parseDate(start);
-  const last = parseDate(end);
-
-  if (!first || !last || first > last) {
-    return 0;
-  }
-
-  const oneDay = 24 * 60 * 60 * 1000;
-
-  return Math.floor(
-    (last.getTime() - first.getTime()) / oneDay
-  ) + 1;
-}
-
-
-/****************************************************
- * TIME HELPERS
- ****************************************************/
-
-function formatTime(value) {
-  if (!value) return "—";
-
-  const text = String(value).trim();
-
-  // Google Sheets time string مثل:
-  // Sat Dec 30 1899 08:30:00 GMT+0205
-  const sheetMatch = text.match(
-    /(?:1899\s+)?(\d{1,2}):(\d{2})(?::\d{2})?\s+GMT/
-  );
-
-  if (sheetMatch) {
-    return `${String(sheetMatch[1]).padStart(2, "0")}:${sheetMatch[2]}`;
-  }
-
-  // وقت مباشر مثل 8:30:00
-  const simpleMatch = text.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-
-  if (simpleMatch) {
-    return `${String(simpleMatch[1]).padStart(2, "0")}:${simpleMatch[2]}`;
-  }
-
-  // وقت ISO قادم من JSON
-  const date = new Date(text);
-
-  if (!Number.isNaN(date.getTime())) {
-    return date.toLocaleTimeString("en-GB", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false
-    });
-  }
-
-  return text;
-}
-
-
-/****************************************************
- * EMPLOYEES
- ****************************************************/
+/* =====================================
+   EMPLOYEES
+===================================== */
 
 async function loadEmployees() {
-  const select = $("employeeSelect");
-
-  select.innerHTML = `
-    <option value="">جاري تحميل الموظفين...</option>
-  `;
-
   try {
-    const url =
-      `${API_CONFIG.SHIFTS_API}?action=employees`;
+    $("employeeSelect").innerHTML =
+      '<option value="">جاري تحميل الموظفين...</option>';
 
-    const response = await getJSON(url);
+    employees = await readGoogleSheet(
+      API_CONFIG.EMPLOYEES_SHEET_ID,
+      API_CONFIG.EMPLOYEES_SHEET_NAME
+    );
 
-    employees = extractArray(response);
+    employees = employees.filter(employee => {
+      return employee.EmployeeCode;
+    });
 
-    select.innerHTML = `
-      <option value="">اختر الموظف</option>
-    `;
+    const select = $("employeeSelect");
+
+    select.innerHTML =
+      '<option value="">اختر الموظف</option>';
 
     employees.forEach(employee => {
-      const code =
-        employee.EmployeeCode ??
-        employee.employeeCode ??
-        employee.code;
-
-      const name =
-        employee.EmployeeName ??
-        employee.employeeName ??
-        employee.name;
-
-      if (code === undefined || !name) return;
-
       const option = document.createElement("option");
 
-      option.value = String(code);
-      option.textContent = `${name} - ${code}`;
+      option.value = employee.EmployeeCode;
+      option.textContent =
+        `${employee.EmployeeName || "بدون اسم"} - ${employee.EmployeeCode}`;
 
       select.appendChild(option);
     });
 
-    if (!employees.length) {
-      throw new Error("لم يتم العثور على موظفين في نتيجة API");
-    }
-
   } catch (error) {
     console.error("Employees Error:", error);
 
-    select.innerHTML = `
-      <option value="">تعذر تحميل الموظفين</option>
-    `;
+    $("employeeSelect").innerHTML =
+      '<option value="">تعذر تحميل الموظفين</option>';
 
     showMessage(
-      "تعذر تحميل الموظفين: " + error.message,
+      "حدث خطأ أثناء تحميل الموظفين. تأكد من صلاحية قراءة الشيت.",
       "error"
     );
   }
 }
-
-
-/****************************************************
- * SHIFTS
- ****************************************************/
-
-async function loadShifts() {
-  const url =
-    `${API_CONFIG.SHIFTS_API}?action=shifts`;
-
-  const response = await getJSON(url);
-
-  allShifts = extractArray(response);
-
-  if (!allShifts.length) {
-    throw new Error(
-      "لم يتم العثور على شيفتات في نتيجة API"
-    );
-  }
-
-  return allShifts;
-}
-
-
-/****************************************************
- * EMPLOYEE HELPERS
- ****************************************************/
 
 function getSelectedEmployee() {
   const code = $("employeeSelect").value;
 
-  return employees.find(employee =>
-    String(
-      employee.EmployeeCode ??
-      employee.employeeCode ??
-      employee.code
-    ) === String(code)
-  );
+  return employees.find(employee => {
+    return String(employee.EmployeeCode) === String(code);
+  });
 }
 
+/* =====================================
+   SHIFTS
+===================================== */
 
-function getShiftEmployeeCode(shift) {
-  return String(
-    shift.EmployeeCode ??
-    shift.employeeCode ??
-    ""
+async function loadShifts() {
+  allShifts = await readGoogleSheet(
+    API_CONFIG.SHIFTS_SHEET_ID,
+    API_CONFIG.SHIFTS_SHEET_NAME
   );
-}
 
+  return allShifts;
+}
 
 function getShiftDate(shift) {
-  return (
-    shift.PlannedStartDate ||
-    shift.AttendanceDate ||
-    shift.DepartureDate ||
-    ""
+  return normalizeDate(
+    shift.PlannedStartDate || shift.AttendanceDate
   );
 }
 
+function getEmployeeShifts(employeeCode, startDate, endDate) {
+  return allShifts.filter(shift => {
+    const sameEmployee =
+      String(shift.EmployeeCode) === String(employeeCode);
 
-/****************************************************
- * BUILD INVOICE
- ****************************************************/
+    const date = getShiftDate(shift);
 
-function buildInvoiceRows(employeeCode, startDate, endDate) {
-  const start = parseDate(startDate);
-  const end = parseDate(endDate);
-
-  return allShifts
-    .filter(shift => {
-      const code = getShiftEmployeeCode(shift);
-      const date = parseDate(getShiftDate(shift));
-
-      if (!date || !start || !end) return false;
-
-      return (
-        code === String(employeeCode) &&
-        date >= start &&
-        date <= end
-      );
-    })
-    .map(shift => {
-      const date = getShiftDate(shift);
-
-      const plannedAmount = numberValue(
-        shift.PlannedAmount
-      );
-
-      const bonus = numberValue(
-        shift.BonusTotal
-      );
-
-      const lateDeduction = numberValue(
-        shift.LateDeduction
-      );
-
-      const earlyLeaveDeduction = numberValue(
-        shift.EarlyLeaveDeduction
-      );
-
-      const advance = numberValue(
-        shift.AdvanceTotal
-      );
-
-      const discountTotal = numberValue(
-        shift.DiscountTotal
-      );
-
-      // DiscountTotal يحتوي على التأخير والانصراف المبكر
-      // لذلك نستخرج الخصومات الأخرى دون تكرار.
-      const otherDiscount = Math.max(
-        0,
-        discountTotal - lateDeduction - earlyLeaveDeduction
-      );
-
-      const totalDeductions = advance + discountTotal;
-
-      const totalEntitlements = plannedAmount + bonus;
-
-      const savedNet = shift.FinalNet;
-
-      const finalNet =
-        savedNet !== undefined &&
-        savedNet !== null &&
-        savedNet !== ""
-          ? numberValue(savedNet)
-          : totalEntitlements - totalDeductions;
-
-      return {
-        date: dateKey(date),
-        day: dayName(date),
-        status: "حضور",
-
-        attendanceTime: formatTime(
-          shift.AttendanceTime
-        ),
-
-        departureTime: formatTime(
-          shift.DepartureTime
-        ),
-
-        actualHours:
-          numberValue(shift.ActualWorkMinutes) / 60,
-
-        plannedHours:
-          numberValue(shift.PlannedHours),
-
-        plannedAmount,
-        bonus,
-
-        // لا يوجد حقل حوافز مستقل في Shifts
-        incentives: 0,
-
-        lateDeduction,
-        earlyLeaveDeduction,
-        advance,
-        otherDiscount,
-
-        discountTotal,
-        totalDeductions,
-        totalEntitlements,
-        finalNet
-      };
-    })
-    .sort((a, b) => a.date.localeCompare(b.date));
+    return sameEmployee &&
+      date >= startDate &&
+      date <= endDate;
+  }).sort((a, b) => {
+    return getShiftDate(a).localeCompare(getShiftDate(b));
+  });
 }
 
+/* =====================================
+   DATE AND SUMMARY CALCULATIONS
+===================================== */
 
-/****************************************************
- * GENERATE INVOICE
- ****************************************************/
+function getCalendarDays(startDate, endDate) {
+  const start = new Date(`${startDate}T00:00:00`);
+  const end = new Date(`${endDate}T00:00:00`);
+
+  return Math.floor((end - start) / 86400000) + 1;
+}
+
+function getUniqueAttendanceDays(shifts) {
+  return new Set(
+    shifts.map(getShiftDate).filter(Boolean)
+  ).size;
+}
+
+function calculateInvoice(shifts, startDate, endDate) {
+  const attendanceDays = getUniqueAttendanceDays(shifts);
+
+  const calendarDays = getCalendarDays(startDate, endDate);
+
+  const absentDays = Math.max(
+    0,
+    calendarDays - attendanceDays
+  );
+
+  let totalEntitlements = 0;
+  let totalDeductions = 0;
+  let netSalary = 0;
+
+  const details = shifts.map(shift => {
+    const plannedAmount = numberValue(shift.PlannedAmount);
+    const bonus = numberValue(shift.BonusTotal);
+
+    const lateDeduction = numberValue(shift.LateDeduction);
+    const earlyDeduction = numberValue(shift.EarlyLeaveDeduction);
+
+    const advance = numberValue(shift.AdvanceTotal);
+    const discount = numberValue(shift.DiscountTotal);
+
+    // DiscountTotal قد يتضمن خصم التأخير والانصراف.
+    // لذلك لا نضيف هذه الخصومات مرة ثانية.
+    const otherDiscounts = Math.max(
+      0,
+      discount - lateDeduction - earlyDeduction
+    );
+
+    const actualDeductions =
+      Math.max(discount, lateDeduction + earlyDeduction) +
+      advance;
+
+    const finalNet = numberValue(shift.FinalNet);
+
+    totalEntitlements += plannedAmount + bonus;
+    totalDeductions += actualDeductions;
+    netSalary += finalNet;
+
+    return {
+      date: getShiftDate(shift),
+      day: getDayName(getShiftDate(shift)),
+      attendance: shift.AttendanceTime || "",
+      departure: shift.DepartureTime || "",
+      actualHours:
+        numberValue(shift.ActualWorkMinutes) / 60,
+      plannedHours: numberValue(shift.PlannedHours),
+      plannedAmount,
+      bonus,
+      lateDeduction,
+      earlyDeduction,
+      advance,
+      otherDiscounts,
+      finalNet
+    };
+  });
+
+  return {
+    attendanceDays,
+    absentDays,
+    totalEntitlements,
+    totalDeductions,
+    netSalary,
+    details
+  };
+}
+
+function getDayName(dateString) {
+  if (!dateString) return "";
+
+  const date = new Date(`${dateString}T00:00:00`);
+
+  return date.toLocaleDateString("ar-EG", {
+    weekday: "long"
+  });
+}
+
+/* =====================================
+   DISPLAY INVOICE
+===================================== */
+
+function renderInvoice(invoice) {
+  currentInvoice = invoice;
+
+  $("attendanceDays").textContent =
+    invoice.attendanceDays;
+
+  $("absentDays").textContent =
+    invoice.absentDays;
+
+  $("totalEntitlements").textContent =
+    formatMoney(invoice.totalEntitlements);
+
+  $("totalDeductions").textContent =
+    formatMoney(invoice.totalDeductions);
+
+  $("netSalary").textContent =
+    formatMoney(invoice.netSalary);
+
+  $("periodLabel").textContent =
+    `الفترة من ${invoice.periodStart} إلى ${invoice.periodEnd}`;
+
+  const tbody = $("shiftsTable");
+
+  if (!invoice.details.length) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="13" class="empty">
+          لا توجد شيفتات في الفترة المحددة.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = invoice.details.map(item => `
+    <tr>
+      <td>${escapeHTML(item.date)}</td>
+      <td>${escapeHTML(item.day)}</td>
+      <td>${escapeHTML(item.attendance)}</td>
+      <td>${escapeHTML(item.departure)}</td>
+      <td>${formatMoney(item.actualHours)}</td>
+      <td>${formatMoney(item.plannedHours)}</td>
+      <td>${formatMoney(item.plannedAmount)}</td>
+      <td>${formatMoney(item.bonus)}</td>
+      <td>${formatMoney(item.lateDeduction)}</td>
+      <td>${formatMoney(item.earlyDeduction)}</td>
+      <td>${formatMoney(item.advance)}</td>
+      <td>${formatMoney(item.otherDiscounts)}</td>
+      <td>${formatMoney(item.finalNet)}</td>
+    </tr>
+  `).join("");
+}
+
+/* =====================================
+   GENERATE INVOICE
+===================================== */
 
 async function generateInvoice() {
-  const employee = getSelectedEmployee();
+  hideMessage();
 
+  const employee = getSelectedEmployee();
   const startDate = $("startDate").value;
   const endDate = $("endDate").value;
 
   if (!employee) {
-    showMessage("اختر الموظف أولاً", "error");
+    showMessage("اختر الموظف أولاً.", "error");
     return;
   }
 
   if (!startDate || !endDate) {
-    showMessage("حدد تاريخ البداية والنهاية", "error");
+    showMessage("حدد تاريخ البداية والنهاية.", "error");
     return;
   }
 
   if (startDate > endDate) {
-    showMessage(
-      "تاريخ البداية يجب أن يكون قبل تاريخ النهاية",
-      "error"
-    );
+    showMessage("تاريخ البداية يجب أن يكون قبل تاريخ النهاية.", "error");
     return;
   }
 
-  const button = $("generateInvoiceBtn");
-
+  const button = $("generateBtn");
   button.disabled = true;
-  button.textContent = "جاري تجهيز الفاتورة...";
+  button.textContent = "جاري التحميل...";
 
   try {
-    showMessage("جاري قراءة بيانات الشيفتات...");
+    await loadShifts();
 
-    if (!allShifts.length) {
-      await loadShifts();
-    }
-
-    const employeeCode = String(
-      employee.EmployeeCode ??
-      employee.employeeCode ??
-      employee.code
-    );
-
-    const rows = buildInvoiceRows(
-      employeeCode,
+    const shifts = getEmployeeShifts(
+      employee.EmployeeCode,
       startDate,
       endDate
     );
 
-    if (!rows.length) {
+    if (!shifts.length) {
       currentInvoice = null;
-      disableInvoiceActions();
+      $("registerBtn").disabled = true;
 
-      $("invoiceTableBody").innerHTML = `
-        <tr>
-          <td colspan="14" class="empty-cell">
-            لا توجد شيفتات لهذا الموظف خلال الفترة المحددة
-          </td>
-        </tr>
-      `;
-
-      clearInvoiceSummary();
+      renderInvoice({
+        attendanceDays: 0,
+        absentDays: 0,
+        totalEntitlements: 0,
+        totalDeductions: 0,
+        netSalary: 0,
+        details: [],
+        periodStart: startDate,
+        periodEnd: endDate
+      });
 
       showMessage(
-        "لم يتم العثور على شيفتات في الفترة المحددة. لم يتم إنشاء فاتورة.",
+        "لا توجد شيفتات لهذا الموظف خلال الفترة المحددة.",
         "error"
       );
 
       return;
     }
 
-    const attendanceDates = new Set(
-      rows.map(row => row.date)
-    );
-
-    const attendanceDays = attendanceDates.size;
-
-    const totalCalendarDays = daysBetweenInclusive(
+    const calculated = calculateInvoice(
+      shifts,
       startDate,
       endDate
     );
 
-    const absenceDays = Math.max(
-      0,
-      totalCalendarDays - attendanceDays
-    );
-
-    const totalEntitlements = rows.reduce(
-      (sum, row) => sum + row.totalEntitlements,
-      0
-    );
-
-    const totalDeductions = rows.reduce(
-      (sum, row) => sum + row.totalDeductions,
-      0
-    );
-
-    const netSalary = rows.reduce(
-      (sum, row) => sum + row.finalNet,
-      0
-    );
-
-    const hourlyRate = numberValue(
-      employee.HourlyRate ??
-      employee.hourlyRate ??
-      rows[0]?.hourlyRate
-    ) || numberValue(
-      rows.length ? (
-        allShifts.find(shift =>
-          getShiftEmployeeCode(shift) === employeeCode
-        )?.HourlyRate
-      ) : 0
-    );
-
     currentInvoice = {
-      invoiceID: null,
+      employeeCode: employee.EmployeeCode,
+      employeeName: employee.EmployeeName || "",
+      hourlyRate: numberValue(employee.HourlyRate),
+      periodStart: startDate,
+      periodEnd: endDate,
+      issueDate: new Date().toISOString(),
 
-      employeeCode,
-      employeeName:
-        employee.EmployeeName ??
-        employee.employeeName ??
-        employee.name,
+      attendanceDays: calculated.attendanceDays,
+      absentDays: calculated.absentDays,
+      totalEntitlements: calculated.totalEntitlements,
+      totalDeductions: calculated.totalDeductions,
+      netSalary: calculated.netSalary,
 
-      startDate,
-      endDate,
-
-      attendanceDays,
-      absenceDays,
-      hourlyRate,
-
-      totalEntitlements,
-      totalDeductions,
-      netSalary,
-
-      shifts: rows,
-
-      generatedAt: new Date().toISOString()
+      details: calculated.details
     };
 
     renderInvoice(currentInvoice);
 
-    $("saveInvoiceBtn").disabled = false;
-    $("exportExcelBtn").disabled = false;
-    $("exportPngBtn").disabled = false;
-    $("printInvoiceBtn").disabled = false;
+    $("registerBtn").disabled = false;
 
-    showMessage(
-      `تم تجهيز الفاتورة بنجاح. عدد الشيفتات: ${rows.length}`,
-      "success"
-    );
+    showMessage("تم تجهيز الفاتورة بنجاح.");
 
   } catch (error) {
     console.error("Generate Invoice Error:", error);
 
-    showMessage(
-      "حدث خطأ أثناء إنشاء الفاتورة: " + error.message,
-      "error"
-    );
+    showMessage(error.message, "error");
 
   } finally {
     button.disabled = false;
-    button.textContent = "إنشاء الفاتورة";
+    button.textContent = "عرض الفاتورة";
   }
 }
 
+/* =====================================
+   REGISTER INVOICE
+===================================== */
 
-/****************************************************
- * RENDER INVOICE
- ****************************************************/
-
-function renderInvoice(invoice) {
-  $("displayInvoiceID").textContent =
-    invoice.invoiceID || "غير مسجلة";
-
-  $("infoEmployeeName").textContent =
-    invoice.employeeName;
-
-  $("infoEmployeeCode").textContent =
-    invoice.employeeCode;
-
-  $("displayStartDate").textContent =
-    formatDate(invoice.startDate);
-
-  $("displayEndDate").textContent =
-    formatDate(invoice.endDate);
-
-  $("attendanceDays").textContent =
-    invoice.attendanceDays;
-
-  $("absenceDays").textContent =
-    invoice.absenceDays;
-
-  $("hourlyRate").textContent =
-    money(invoice.hourlyRate);
-
-  $("totalEntitlements").textContent =
-    money(invoice.totalEntitlements);
-
-  $("totalDeductions").textContent =
-    money(invoice.totalDeductions);
-
-  $("netSalary").textContent =
-    money(invoice.netSalary);
-
-  $("invoiceGeneratedAt").textContent =
-    invoice.generatedAt
-      ? new Date(invoice.generatedAt).toLocaleString("ar-EG")
-      : "—";
-
-  renderInvoiceRows(invoice.shifts || []);
-}
-
-
-function renderInvoiceRows(rows) {
-  const tbody = $("invoiceTableBody");
-
-  if (!rows.length) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="14" class="empty-cell">
-          لا توجد بيانات
-        </td>
-      </tr>
-    `;
-
+async function registerInvoice() {
+  if (!currentInvoice || !currentInvoice.details.length) {
+    showMessage("لا توجد فاتورة جاهزة للتسجيل.", "error");
     return;
   }
 
-  tbody.innerHTML = rows.map(row => `
-    <tr>
-      <td>${escapeHTML(formatDate(row.date))}</td>
-      <td>${escapeHTML(row.day)}</td>
-      <td>${escapeHTML(row.status)}</td>
-      <td>${escapeHTML(row.attendanceTime)}</td>
-      <td>${escapeHTML(row.departureTime)}</td>
-      <td>${money(row.actualHours)}</td>
-      <td>${money(row.plannedHours)}</td>
-      <td>${money(row.plannedAmount)}</td>
-      <td>${money(row.bonus)}</td>
-      <td>—</td>
-      <td>${money(row.lateDeduction)}</td>
-      <td>${money(row.earlyLeaveDeduction)}</td>
-      <td>${money(row.advance)}</td>
-      <td>${money(row.otherDiscount)}</td>
-    </tr>
-  `).join("");
-
-  const totals = rows.reduce((result, row) => {
-    result.actualHours += row.actualHours;
-    result.plannedHours += row.plannedHours;
-    result.plannedAmount += row.plannedAmount;
-    result.bonus += row.bonus;
-    result.lateDeduction += row.lateDeduction;
-    result.earlyLeaveDeduction += row.earlyLeaveDeduction;
-    result.advance += row.advance;
-    result.otherDiscount += row.otherDiscount;
-
-    return result;
-  }, {
-    actualHours: 0,
-    plannedHours: 0,
-    plannedAmount: 0,
-    bonus: 0,
-    lateDeduction: 0,
-    earlyLeaveDeduction: 0,
-    advance: 0,
-    otherDiscount: 0
-  });
-
-  $("invoiceTableFooter").innerHTML = `
-    <tr>
-      <td colspan="5">الإجمالي</td>
-      <td>${money(totals.actualHours)}</td>
-      <td>${money(totals.plannedHours)}</td>
-      <td>${money(totals.plannedAmount)}</td>
-      <td>${money(totals.bonus)}</td>
-      <td>—</td>
-      <td>${money(totals.lateDeduction)}</td>
-      <td>${money(totals.earlyLeaveDeduction)}</td>
-      <td>${money(totals.advance)}</td>
-      <td>${money(totals.otherDiscount)}</td>
-    </tr>
-  `;
-}
-
-
-function clearInvoiceSummary() {
-  [
-    "attendanceDays",
-    "absenceDays",
-    "hourlyRate",
-    "totalEntitlements",
-    "totalDeductions",
-    "netSalary"
-  ].forEach(id => {
-    $(id).textContent = "0.00";
-  });
-}
-
-
-function disableInvoiceActions() {
-  $("saveInvoiceBtn").disabled = true;
-  $("exportExcelBtn").disabled = true;
-  $("exportPngBtn").disabled = true;
-  $("printInvoiceBtn").disabled = true;
-}
-
-
-/****************************************************
- * SAVE INVOICE
- ****************************************************/
-
-async function saveCurrentInvoice() {
-  if (!currentInvoice) {
-    showMessage("أنشئ الفاتورة أولاً", "error");
+  if (!confirm("هل تريد تسجيل الفاتورة وحفظها في الأرشيف؟")) {
     return;
   }
 
-  if (!invoiceApiReady()) {
-    showMessage(
-      "ضع رابط Web App الخاص بالفواتير داخل API_CONFIG.INVOICES_API أولاً",
-      "error"
-    );
-    return;
-  }
-
-  const confirmed = confirm(
-    "هل راجعت الفاتورة وتأكدت من صحة الحساب وتريد تسجيلها كفاتورة مدفوعة؟"
-  );
-
-  if (!confirmed) return;
-
-  const button = $("saveInvoiceBtn");
+  const button = $("registerBtn");
 
   button.disabled = true;
   button.textContent = "جاري التسجيل...";
 
   try {
-    const response = await postJSON(
-      API_CONFIG.INVOICES_API,
-      {
-        action: "saveInvoice",
-        invoice: currentInvoice
-      }
-    );
+    const invoiceData = {
+      EmployeeCode: currentInvoice.employeeCode,
+      EmployeeName: currentInvoice.employeeName,
 
-    currentInvoice.invoiceID = response.invoiceID;
+      PeriodStart: currentInvoice.periodStart,
+      PeriodEnd: currentInvoice.periodEnd,
+      IssueDate: currentInvoice.issueDate,
 
-    $("displayInvoiceID").textContent =
-      response.invoiceID;
+      AttendanceDays: currentInvoice.attendanceDays,
+      AbsentDays: currentInvoice.absentDays,
 
-    $("saveInvoiceBtn").disabled = true;
-    $("saveInvoiceBtn").textContent = "تم تسجيل الفاتورة";
+      TotalEntitlements: currentInvoice.totalEntitlements,
+      TotalDeductions: currentInvoice.totalDeductions,
+      NetSalary: currentInvoice.netSalary,
 
-    showMessage(
-      "تم تسجيل الفاتورة بنجاح وحفظ نسخة ثابتة منها.",
-      "success"
-    );
+      SnapshotJSON: JSON.stringify(currentInvoice)
+    };
+
+    await invoiceAPI("create", {
+      data: invoiceData
+    });
+
+    showMessage("تم تسجيل الفاتورة وحفظها بنجاح.");
 
     await loadArchive();
 
   } catch (error) {
-    console.error("Save Invoice Error:", error);
+    console.error("Register Invoice Error:", error);
 
-    showMessage(
-      "تعذر تسجيل الفاتورة: " + error.message,
-      "error"
-    );
+    showMessage(error.message, "error");
 
+  } finally {
     button.disabled = false;
     button.textContent = "تسجيل الفاتورة";
-
   }
 }
 
-
-/****************************************************
- * ARCHIVE
- ****************************************************/
+/* =====================================
+   INVOICE ARCHIVE
+===================================== */
 
 async function loadArchive() {
-  if (!invoiceApiReady()) {
-    $("archiveTableBody").innerHTML = `
-      <tr>
-        <td colspan="7" class="empty-cell">
-          ضع رابط API الفواتير لتحميل الأرشيف
-        </td>
-      </tr>
-    `;
+  const tbody = $("archiveTable");
 
-    return;
-  }
-
-  const status = $("archiveStatus").value;
+  tbody.innerHTML = `
+    <tr><td colspan="8" class="empty">جاري تحميل الأرشيف...</td></tr>
+  `;
 
   try {
-    const url = new URL(API_CONFIG.INVOICES_API);
+    const result = await invoiceAPI("list");
 
-    url.searchParams.set("action", "archive");
-    url.searchParams.set("status", status);
+    const invoices = result.data || [];
 
-    const response = await getJSON(url.toString());
+    if (!invoices.length) {
+      tbody.innerHTML = `
+        <tr><td colspan="8" class="empty">لا توجد فواتير مسجلة.</td></tr>
+      `;
+      return;
+    }
 
-    archiveInvoices = extractArray(response);
+    tbody.innerHTML = invoices.map(invoice => `
+      <tr>
+        <td>${escapeHTML(String(invoice.InvoiceID).substring(0, 8))}</td>
+        <td>${escapeHTML(invoice.EmployeeName)}</td>
+        <td>
+          ${escapeHTML(invoice.PeriodStart)}
+          -
+          ${escapeHTML(invoice.PeriodEnd)}
+        </td>
+        <td>${numberValue(invoice.AttendanceDays)}</td>
+        <td>${numberValue(invoice.AbsentDays)}</td>
+        <td>${formatMoney(invoice.NetSalary)}</td>
+        <td><span class="status">مسجلة</span></td>
+        <td>
+          <button
+            class="small-btn"
+            data-invoice-id="${escapeHTML(invoice.InvoiceID)}"
+          >
+            عرض
+          </button>
+        </td>
+      </tr>
+    `).join("");
 
-    renderArchive(archiveInvoices);
-
-    showArchiveMessage(
-      `عدد الفواتير: ${archiveInvoices.length}`,
-      "success"
-    );
+    tbody.querySelectorAll("[data-invoice-id]").forEach(button => {
+      button.addEventListener("click", () => {
+        viewInvoice(button.dataset.invoiceId);
+      });
+    });
 
   } catch (error) {
     console.error("Archive Error:", error);
 
-    $("archiveTableBody").innerHTML = `
-      <tr>
-        <td colspan="7" class="empty-cell">
-          تعذر تحميل الأرشيف
-        </td>
-      </tr>
-    `;
-
-    showArchiveMessage(error.message, "error");
-  }
-}
-
-
-function renderArchive(invoices) {
-  const tbody = $("archiveTableBody");
-
-  if (!invoices.length) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="7" class="empty-cell">
-          لا توجد فواتير مسجلة
+        <td colspan="8" class="empty">
+          ${escapeHTML(error.message)}
         </td>
       </tr>
     `;
-
-    return;
   }
+}
 
-  tbody.innerHTML = invoices.map(invoice => {
-    const id = invoice.InvoiceID || "";
-    const status = invoice.PaymentStatus || "UNPAID";
+async function viewInvoice(id) {
+  try {
+    const result = await invoiceAPI("get", { id });
 
-    const statusText =
-      status === "PAID" ? "مدفوعة" : "غير مدفوعة";
+    const invoice = result.data;
+    const snapshot = JSON.parse(invoice.SnapshotJSON);
 
-    const statusClass =
-      status === "PAID" ? "status-paid" : "status-unpaid";
+    $("invoiceDetails").innerHTML = `
+      <div class="detail-grid">
+        <div class="detail-item">
+          <span>الموظف</span>
+          ${escapeHTML(invoice.EmployeeName)}
+        </div>
 
-    return `
-      <tr>
-        <td>${escapeHTML(id)}</td>
-        <td>${escapeHTML(invoice.EmployeeName || "")}</td>
-        <td>${escapeHTML(formatDate(invoice.StartDate))}</td>
-        <td>${escapeHTML(formatDate(invoice.EndDate))}</td>
-        <td>${money(invoice.NetSalary)}</td>
-        <td class="${statusClass}">${statusText}</td>
+        <div class="detail-item">
+          <span>كود الموظف</span>
+          ${escapeHTML(invoice.EmployeeCode)}
+        </div>
 
-        <td>
-          <div class="archive-actions">
-            <button
-              class="small-btn"
-              data-action="view"
-              data-id="${escapeHTML(id)}">
-              عرض
-            </button>
+        <div class="detail-item">
+          <span>بداية الفترة</span>
+          ${escapeHTML(invoice.PeriodStart)}
+        </div>
 
-            <button
-              class="small-btn"
-              data-action="payment"
-              data-id="${escapeHTML(id)}"
-              data-status="${status}">
-              تغيير الدفع
-            </button>
-          </div>
-        </td>
-      </tr>
+        <div class="detail-item">
+          <span>نهاية الفترة</span>
+          ${escapeHTML(invoice.PeriodEnd)}
+        </div>
+
+        <div class="detail-item">
+          <span>أيام الحضور</span>
+          ${numberValue(invoice.AttendanceDays)}
+        </div>
+
+        <div class="detail-item">
+          <span>أيام الغياب</span>
+          ${numberValue(invoice.AbsentDays)}
+        </div>
+
+        <div class="detail-item">
+          <span>إجمالي الاستحقاقات</span>
+          ${formatMoney(invoice.TotalEntitlements)}
+        </div>
+
+        <div class="detail-item">
+          <span>إجمالي الخصومات</span>
+          ${formatMoney(invoice.TotalDeductions)}
+        </div>
+
+        <div class="detail-item">
+          <span>صافي المستحق</span>
+          ${formatMoney(invoice.NetSalary)}
+        </div>
+
+        <div class="detail-item">
+          <span>حالة الفاتورة</span>
+          ${escapeHTML(invoice.Status)}
+        </div>
+      </div>
+
+      <h3>عدد الشيفتات المسجلة: ${
+        snapshot.details ? snapshot.details.length : 0
+      }</h3>
     `;
-  }).join("");
-}
 
-
-/****************************************************
- * VIEW ARCHIVED INVOICE
- ****************************************************/
-
-async function viewArchivedInvoice(invoiceID) {
-  try {
-    const url = new URL(API_CONFIG.INVOICES_API);
-
-    url.searchParams.set("action", "invoice");
-    url.searchParams.set("invoiceId", invoiceID);
-
-    const response = await getJSON(url.toString());
-
-    if (!response.data) {
-      throw new Error("بيانات الفاتورة غير موجودة");
-    }
-
-    currentInvoice = {
-      ...response.data,
-      invoiceID
-    };
-
-    renderInvoice(currentInvoice);
-
-    // الفاتورة القديمة للعرض والتصدير فقط
-    $("saveInvoiceBtn").disabled = true;
-    $("saveInvoiceBtn").textContent = "فاتورة مسجلة";
-
-    $("exportExcelBtn").disabled = false;
-    $("exportPngBtn").disabled = false;
-    $("printInvoiceBtn").disabled = false;
-
-    showMessage(
-      "تم تحميل نسخة الفاتورة المحفوظة.",
-      "success"
-    );
-
-    $("invoicePaper").scrollIntoView({
-      behavior: "smooth",
-      block: "start"
-    });
+    $("invoiceModal").classList.remove("hidden");
 
   } catch (error) {
-    showArchiveMessage(
-      "تعذر عرض الفاتورة: " + error.message,
-      "error"
-    );
+    alert(error.message);
   }
 }
 
-
-/****************************************************
- * CHANGE PAYMENT STATUS
- ****************************************************/
-
-async function changePaymentStatus(invoiceID, currentStatus) {
-  const newStatus =
-    currentStatus === "PAID" ? "UNPAID" : "PAID";
-
-  const message =
-    newStatus === "PAID"
-      ? "هل تريد تغيير حالة الفاتورة إلى مدفوعة؟"
-      : "هل تريد تغيير حالة الفاتورة إلى غير مدفوعة؟";
-
-  if (!confirm(message)) return;
-
-  try {
-    await postJSON(
-      API_CONFIG.INVOICES_API,
-      {
-        action: "updateInvoicePayment",
-        invoiceID,
-        status: newStatus
-      }
-    );
-
-    showArchiveMessage(
-      "تم تحديث حالة الدفع",
-      "success"
-    );
-
-    await loadArchive();
-
-  } catch (error) {
-    showArchiveMessage(
-      "تعذر تحديث حالة الدفع: " + error.message,
-      "error"
-    );
-  }
-}
-
-
-/****************************************************
- * EXPORT EXCEL
- ****************************************************/
-
-async function exportExcel() {
-  if (!currentInvoice) return;
-
-  if (typeof ExcelJS === "undefined") {
-    showMessage("مكتبة Excel غير متاحة", "error");
-    return;
-  }
-
-  try {
-    const invoice = currentInvoice;
-
-    const workbook = new ExcelJS.Workbook();
-
-    const worksheet = workbook.addWorksheet(
-      "كشف حساب",
-      { views: [{ rightToLeft: true }] }
-    );
-
-    worksheet.columns = [
-      { width: 14 },
-      { width: 13 },
-      { width: 11 },
-      { width: 11 },
-      { width: 11 },
-      { width: 13 },
-      { width: 14 },
-      { width: 14 },
-      { width: 11 },
-      { width: 10 },
-      { width: 12 },
-      { width: 14 },
-      { width: 11 },
-      { width: 14 }
-    ];
-
-    const titleRow = worksheet.addRow([
-      "كشف حساب موظف"
-    ]);
-
-    worksheet.mergeCells("A1:N1");
-
-    titleRow.height = 30;
-
-    titleRow.getCell(1).font = {
-      name: "Arial",
-      size: 16,
-      bold: true
-    };
-
-    titleRow.getCell(1).alignment = {
-      horizontal: "center",
-      vertical: "middle"
-    };
-
-    worksheet.addRow([
-      `الموظف: ${invoice.employeeName}`,
-      "",
-      "",
-      "",
-      "",
-      `كود الموظف: ${invoice.employeeCode}`
-    ]);
-
-    worksheet.mergeCells("A2:E2");
-    worksheet.mergeCells("F2:N2");
-
-    worksheet.addRow([
-      `من تاريخ: ${invoice.startDate}`,
-      "",
-      "",
-      "",
-      "",
-      `إلى تاريخ: ${invoice.endDate}`
-    ]);
-
-    worksheet.mergeCells("A3:E3");
-    worksheet.mergeCells("F3:N3");
-
-    worksheet.addRow([]);
-
-    const headers = [
-      "التاريخ",
-      "اليوم",
-      "الحالة",
-      "الحضور",
-      "الانصراف",
-      "ساعات العمل",
-      "ساعات الوردية",
-      "قيمة الوردية",
-      "إضافي",
-      "حوافز",
-      "التأخير",
-      "انصراف مبكر",
-      "السلف",
-      "خصومات أخرى"
-    ];
-
-    const headerRow = worksheet.addRow(headers);
-
-    headerRow.height = 25;
-
-    headerRow.eachCell(cell => {
-      cell.font = {
-        name: "Arial",
-        size: 10,
-        bold: true
-      };
-
-      cell.alignment = {
-        horizontal: "center",
-        vertical: "middle",
-        wrapText: true
-      };
-
-      cell.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: "FFE9EDF2" }
-      };
-
-      cell.border = {
-        top: { style: "thin" },
-        bottom: { style: "thin" },
-        left: { style: "thin" },
-        right: { style: "thin" }
-      };
-    });
-
-    invoice.shifts.forEach(item => {
-      const row = worksheet.addRow([
-        formatDate(item.date),
-        item.day,
-        item.status,
-        item.attendanceTime,
-        item.departureTime,
-        item.actualHours,
-        item.plannedHours,
-        item.plannedAmount,
-        item.bonus,
-        0,
-        item.lateDeduction,
-        item.earlyLeaveDeduction,
-        item.advance,
-        item.otherDiscount
-      ]);
-
-      row.eachCell(cell => {
-        cell.font = {
-          name: "Arial",
-          size: 10
-        };
-
-        cell.alignment = {
-          horizontal: "center",
-          vertical: "middle"
-        };
-
-        cell.border = {
-          top: { style: "thin" },
-          bottom: { style: "thin" },
-          left: { style: "thin" },
-          right: { style: "thin" }
-        };
-
-        if (typeof cell.value === "number") {
-          cell.numFmt = "#,##0.00";
-        }
-      });
-    });
-
-    worksheet.addRow([]);
-
-    const summary = [
-      ["أيام الحضور", invoice.attendanceDays],
-      ["أيام الغياب", invoice.absenceDays],
-      ["أجر الساعة", invoice.hourlyRate],
-      ["إجمالي الاستحقاقات", invoice.totalEntitlements],
-      ["إجمالي الاستقطاعات", invoice.totalDeductions],
-      ["صافي الحساب", invoice.netSalary]
-    ];
-
-    summary.forEach(([label, value]) => {
-      const row = worksheet.addRow([label, value]);
-
-      worksheet.mergeCells(
-        `A${row.number}:B${row.number}`
-      );
-
-      row.getCell(1).font = {
-        name: "Arial",
-        bold: true,
-        size: 11
-      };
-
-      row.getCell(2).font = {
-        name: "Arial",
-        bold: true,
-        size: 11
-      };
-
-      row.getCell(1).alignment = {
-        horizontal: "right"
-      };
-
-      row.getCell(2).alignment = {
-        horizontal: "center"
-      };
-
-      row.getCell(1).border = {
-        bottom: { style: "thin" }
-      };
-
-      row.getCell(2).border = {
-        bottom: { style: "thin" }
-      };
-
-      if (typeof value === "number") {
-        row.getCell(2).numFmt = "#,##0.00";
-      }
-    });
-
-    const buffer = await workbook.xlsx.writeBuffer();
-
-    const blob = new Blob([buffer], {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    });
-
-    downloadBlob(
-      blob,
-      `Invoice_${invoice.employeeName}_${invoice.startDate}_${invoice.endDate}.xlsx`
-    );
-
-  } catch (error) {
-    console.error("Excel Error:", error);
-
-    showMessage(
-      "تعذر إنشاء ملف Excel: " + error.message,
-      "error"
-    );
-  }
-}
-
-
-/****************************************************
- * EXPORT PNG
- ****************************************************/
-
-async function exportPNG() {
-  if (!currentInvoice) return;
-
-  if (typeof html2canvas === "undefined") {
-    showMessage("مكتبة الصور غير متاحة", "error");
-    return;
-  }
-
-  try {
-    const canvas = await html2canvas(
-      $("invoicePaper"),
-      {
-        scale: 2,
-        backgroundColor: "#ffffff",
-        useCORS: true
-      }
-    );
-
-    canvas.toBlob(blob => {
-      if (!blob) {
-        showMessage("تعذر إنشاء الصورة", "error");
-        return;
-      }
-
-      downloadBlob(
-        blob,
-        `Invoice_${currentInvoice.employeeName}.png`
-      );
-    });
-
-  } catch (error) {
-    console.error("PNG Error:", error);
-
-    showMessage(
-      "تعذر إنشاء الصورة: " + error.message,
-      "error"
-    );
-  }
-}
-
-
-function downloadBlob(blob, filename) {
-  const url = URL.createObjectURL(blob);
-
-  const link = document.createElement("a");
-
-  link.href = url;
-  link.download = filename;
-
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-
-  setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 1000);
-}
-
-
-/****************************************************
- * PRINT
- ****************************************************/
-
-function printInvoice() {
-  if (!currentInvoice) return;
-
-  window.print();
-}
-
-
-/****************************************************
- * EVENTS
- ****************************************************/
+/* =====================================
+   EVENTS
+===================================== */
 
 function setupEvents() {
-  $("generateInvoiceBtn").addEventListener(
-    "click",
-    generateInvoice
-  );
+  $("generateBtn").addEventListener("click", generateInvoice);
 
-  $("saveInvoiceBtn").addEventListener(
-    "click",
-    saveCurrentInvoice
-  );
+  $("registerBtn").addEventListener("click", registerInvoice);
 
-  $("exportExcelBtn").addEventListener(
-    "click",
-    exportExcel
-  );
+  $("archiveBtn").addEventListener("click", loadArchive);
 
-  $("exportPngBtn").addEventListener(
-    "click",
-    exportPNG
-  );
+  $("refreshBtn").addEventListener("click", async () => {
+    await loadEmployees();
+    await loadArchive();
+  });
 
-  $("printInvoiceBtn").addEventListener(
-    "click",
-    printInvoice
-  );
+  $("closeModalBtn").addEventListener("click", () => {
+    $("invoiceModal").classList.add("hidden");
+  });
 
-  $("refreshArchiveBtn").addEventListener(
-    "click",
-    loadArchive
-  );
-
-  $("archiveStatus").addEventListener(
-    "change",
-    loadArchive
-  );
-
-  $("archiveTableBody").addEventListener(
-    "click",
-    event => {
-      const button = event.target.closest("button");
-
-      if (!button) return;
-
-      const id = button.dataset.id;
-      const action = button.dataset.action;
-
-      if (action === "view") {
-        viewArchivedInvoice(id);
-      }
-
-      if (action === "payment") {
-        changePaymentStatus(
-          id,
-          button.dataset.status
-        );
-      }
+  $("invoiceModal").addEventListener("click", event => {
+    if (event.target === $("invoiceModal")) {
+      $("invoiceModal").classList.add("hidden");
     }
-  );
+  });
 }
 
-
-/****************************************************
- * INITIALIZATION
- ****************************************************/
+/* =====================================
+   INITIALIZATION
+===================================== */
 
 async function initializeInvoicePage() {
   setupEvents();
 
-  disableInvoiceActions();
-
   await loadEmployees();
-
-  if (invoiceApiReady()) {
-    await loadArchive();
-  } else {
-    $("archiveTableBody").innerHTML = `
-      <tr>
-        <td colspan="7" class="empty-cell">
-          في انتظار إضافة رابط API الفواتير
-        </td>
-      </tr>
-    `;
-  }
+  await loadArchive();
 }
-
 
 document.addEventListener(
   "DOMContentLoaded",
