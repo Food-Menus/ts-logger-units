@@ -222,12 +222,42 @@ function makeValidDate(year, month, day) {
   return date;
 }
 
+
 function parsePunchTime(value) {
-  if (!value) {
+  if (value === null || value === undefined || value === "") {
     throw new Error("وقت البصمة غير موجود.");
   }
 
+  // Google Sheets Date Object أو تاريخ كامل
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      throw new Error("وقت البصمة غير صحيح.");
+    }
+
+    return {
+      hour: value.getHours(),
+      minute: value.getMinutes()
+    };
+  }
+
   const text = String(value).trim();
+
+  // صيغة Date string مثل:
+  // Sat Dec 30 1899 08:30:00 GMT+0205 (...)
+  const dateObjectMatch = text.match(
+    /\b(\d{1,2}):(\d{2})(?::(\d{2}))?\s+GMT[+-]\d{4}/i
+  );
+
+  if (dateObjectMatch) {
+    const hour = Number(dateObjectMatch[1]);
+    const minute = Number(dateObjectMatch[2]);
+
+    if (hour > 23 || minute > 59) {
+      throw new Error("وقت البصمة غير صحيح.");
+    }
+
+    return { hour, minute };
+  }
 
   // 8:30 ص أو 8:30 م
   const arabicPeriod = text.match(
@@ -237,13 +267,12 @@ function parsePunchTime(value) {
   if (arabicPeriod) {
     let hour = Number(arabicPeriod[1]);
     const minute = Number(arabicPeriod[2]);
-    const period = arabicPeriod[4];
 
     if (hour < 1 || hour > 12 || minute > 59) {
       throw new Error("وقت البصمة غير صحيح.");
     }
 
-    if (period === "ص") {
+    if (arabicPeriod[4] === "ص") {
       hour = hour === 12 ? 0 : hour;
     } else {
       hour = hour === 12 ? 12 : hour + 12;
@@ -293,6 +322,7 @@ function parsePunchTime(value) {
 
   throw new Error(`تعذر قراءة وقت البصمة: ${text}`);
 }
+
 
 function formatArabicDate(date) {
   return new Intl.DateTimeFormat("ar-EG", {
