@@ -4,24 +4,23 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TS Logger | الفواتير</title>
+  <title>TS Logger | كشف حساب الموظف</title>
   <link rel="stylesheet" href="../CSS/invoice.css">
 </head>
 <body>
-
   <main class="container">
 
     <header class="page-header">
       <div>
         <span class="eyebrow">TS LOGGER</span>
-        <h1>إدارة الفواتير</h1>
-        <p>إنشاء كشف حساب الموظف وتسجيل مستحقاته.</p>
+        <h1>كشف حساب الموظفين</h1>
+        <p>إعداد ومراجعة وتسجيل مستحقات الموظفين.</p>
       </div>
       <button class="btn btn-outline" id="refreshBtn">تحديث البيانات</button>
     </header>
 
-    <section class="panel">
-      <h2>إنشاء فاتورة جديدة</h2>
+    <section class="panel filters-panel">
+      <h2>إعداد كشف الحساب</h2>
 
       <div class="filters">
         <div class="field">
@@ -41,94 +40,116 @@
           <input type="date" id="endDate">
         </div>
 
-        <div class="field field-button">
-          <label>&nbsp;</label>
-          <button class="btn btn-primary" id="generateBtn">
-            عرض الفاتورة
-          </button>
-        </div>
+        <button class="btn btn-primary" id="generateBtn">عرض كشف الحساب</button>
       </div>
 
       <div id="message" class="message hidden"></div>
     </section>
 
-    <section class="summary-grid" id="summarySection">
-      <article class="summary-card">
-        <span>أيام الحضور</span>
-        <strong id="attendanceDays">0</strong>
-      </article>
-      <article class="summary-card">
-        <span>أيام الغياب</span>
-        <strong id="absentDays">0</strong>
-      </article>
-      <article class="summary-card">
-        <span>إجمالي الاستحقاقات</span>
-        <strong id="totalEntitlements">0.00</strong>
-      </article>
-      <article class="summary-card">
-        <span>إجمالي الخصومات</span>
-        <strong id="totalDeductions">0.00</strong>
-      </article>
-      <article class="summary-card highlight">
-        <span>صافي المستحق</span>
-        <strong id="netSalary">0.00</strong>
-      </article>
-    </section>
-
-    <section class="panel">
-      <div class="section-heading">
-        <div>
-          <h2>تفاصيل الشيفتات</h2>
-          <p id="periodLabel">لم يتم تحديد فترة</p>
+    <section class="panel invoice-panel" id="invoicePanel">
+      <div class="invoice-heading">
+        <h2>كشف حساب موظف</h2>
+        <div id="invoicePeriod" class="invoice-period">
+          من تاريخ — إلى تاريخ —
         </div>
-        <button class="btn btn-success" id="registerBtn" disabled>
-          تسجيل الفاتورة
-        </button>
+        <div class="employee-name">
+          <strong>الموظف:</strong>
+          <span id="invoiceEmployee">لم يتم اختيار موظف</span>
+        </div>
       </div>
 
       <div class="table-wrapper">
-        <table>
+        <table class="invoice-table">
           <thead>
             <tr>
               <th>التاريخ</th>
               <th>اليوم</th>
+              <th>الحالة</th>
               <th>الحضور</th>
               <th>الانصراف</th>
-              <th>الساعات الفعلية</th>
-              <th>ساعات الوردية</th>
+              <th>عدد ساعات العمل</th>
+              <th>عدد ساعات الوردية</th>
               <th>قيمة الوردية</th>
-              <th>إضافي</th>
+              <th>الإضافي</th>
+              <th>الحوافز</th>
               <th>خصم التأخير</th>
-              <th>خصم الانصراف</th>
+              <th>خصم الانصراف المبكر</th>
               <th>السلف</th>
-              <th>خصومات أخرى</th>
-              <th>الصافي</th>
+              <th>الخصم العام</th>
             </tr>
           </thead>
+
           <tbody id="shiftsTable">
             <tr>
-              <td colspan="13" class="empty">
-                اختر الموظف والفترة لعرض البيانات.
+              <td colspan="14" class="empty">
+                اختر الموظف والفترة لعرض كشف الحساب.
               </td>
             </tr>
           </tbody>
+
+          <tfoot id="invoiceTotals">
+            <tr>
+              <td colspan="14">الإجماليات ستظهر هنا بعد عرض الكشف.</td>
+            </tr>
+          </tfoot>
         </table>
+      </div>
+
+      <div class="bottom-summary">
+        <div class="summary-item">
+          <span>عدد أيام الحضور</span>
+          <strong id="attendanceDays">0</strong>
+        </div>
+
+        <div class="summary-item">
+          <span>عدد أيام الغياب</span>
+          <strong id="absentDays">0</strong>
+        </div>
+
+        <div class="summary-item">
+          <span>قيمة ساعة الموظف</span>
+          <strong id="hourlyRate">0.00 جنيه</strong>
+        </div>
+      </div>
+
+      <div class="financial-summary">
+        <div class="financial-row">
+          <span>إجمالي الاستحقاقات</span>
+          <strong id="totalEntitlements">0.00 جنيه</strong>
+        </div>
+
+        <div class="financial-row">
+          <span>إجمالي الخصومات</span>
+          <strong id="totalDeductions">0.00 جنيه</strong>
+        </div>
+
+        <div class="financial-row net-row">
+          <span>صافي الراتب المستحق</span>
+          <strong id="netSalary">0.00 جنيه</strong>
+        </div>
+      </div>
+
+      <div class="invoice-actions">
+        <button class="btn btn-outline" id="printBtn" disabled>
+          طباعة كشف الحساب
+        </button>
+        <button class="btn btn-success" id="registerBtn" disabled>
+          تسجيل الفاتورة
+        </button>
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel archive-panel">
       <div class="section-heading">
         <div>
           <h2>أرشيف الفواتير</h2>
           <p>الفواتير التي تم تسجيلها مسبقًا.</p>
         </div>
-        <button class="btn btn-outline" id="archiveBtn">
-          تحديث الأرشيف
-        </button>
+        <button class="btn btn-outline" id="archiveBtn">تحديث الأرشيف</button>
       </div>
 
       <div class="table-wrapper">
-        <table>
+        <table class="archive-table">
           <thead>
             <tr>
               <th>رقم الفاتورة</th>
@@ -136,7 +157,7 @@
               <th>الفترة</th>
               <th>الحضور</th>
               <th>الغياب</th>
-              <th>صافي المستحق</th>
+              <th>صافي الراتب</th>
               <th>الحالة</th>
               <th>التفاصيل</th>
             </tr>
