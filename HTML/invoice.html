@@ -7,27 +7,26 @@
   <link rel="stylesheet" href="../CSS/invoice.css">
 </head>
 <body>
-  <main class="container">
+  <nav class="ts-navbar no-print">
+    <div class="ts-nav-container">
+      <a href="../index.html" class="ts-brand">
+        <span class="ts-brand-badge">TS</span>
+        <span>T.S Logger System</span>
+      </a>
 
-<!-- Top Header & Navigation -->
-<nav class="ts-navbar no-print">
-  <div class="ts-nav-container">
-    <a href="index.html" class="ts-brand">
-      <span class="ts-brand-badge">TS</span>
-      <span>T.S Logger System</span>
-    </a>
-
-    <div class="ts-nav-links">
-      <a href="../index.html">الرئيسية</a>
-      <a href="employees.html">الموظفين</a>
-      <a href="fingerprints_up.html" >رفع البصمات</a>
-      <a href="FingerprintReviews.html">مراجعة البصمات</a>
-      <a href="shifts.html">الورديات</a>
-      <a href="transactions.html">التعاملات المالية</a>
-      <a href="invoice.html"class="active">كشف الحساب</a>
+      <div class="ts-nav-links">
+        <a href="../index.html">الرئيسية</a>
+        <a href="employees.html">الموظفين</a>
+        <a href="fingerprints_up.html">رفع البصمات</a>
+        <a href="FingerprintReviews.html">مراجعة البصمات</a>
+        <a href="shifts.html">الورديات</a>
+        <a href="transactions.html">التعاملات المالية</a>
+        <a href="invoice.html" class="active">كشف الحساب</a>
+      </div>
     </div>
-  </div>
-</nav>
+  </nav>
+
+  <main class="container">
 
     <section class="panel filters-panel no-print">
       <h2>إعداد كشف الحساب</h2>
@@ -53,12 +52,19 @@
         <button class="btn btn-primary" id="generateBtn">عرض كشف الحساب</button>
       </div>
 
+      <div style="margin-top: 14px; display: flex; align-items: center; gap: 8px;">
+        <input type="checkbox" id="ignoreAbsenceCheck" checked style="width: 17px; height: 17px; min-height: auto; cursor: pointer;">
+        <label for="ignoreAbsenceCheck" style="margin: 0; font-size: 13px; color: #334155; font-weight: 600; cursor: pointer;">
+          تجاهل أيام الغياب من الكشف
+        </label>
+      </div>
+
       <div id="message" class="message hidden"></div>
     </section>
 
     <!-- ورقة الفاتورة المطابقة للصورة بالملي -->
     <section class="panel invoice-panel classic-slip" id="invoicePanel">
-      
+
       <!-- منطقة الطباعة والتصدير كصورة PNG -->
       <div id="slipCaptureArea" class="slip-capture-area">
         <!-- رأس الفاتورة -->
@@ -218,7 +224,7 @@
   <!-- السكربت الأساسي للنظام -->
   <script src="../JavaScript/invoice.js"></script>
 
-  <!-- سكربت المواءمة البصرية، دمج الإضافي والحوافز، وتصدير PNG و Excel -->
+  <!-- سكربت المواءمة البصرية، تجاهل أيام الغياب، دمج الإضافي والحوافز، وتصدير PNG و Excel -->
   <script>
     (function () {
       const startInput = document.getElementById('startDate');
@@ -229,6 +235,7 @@
       const exportPngBtn = document.getElementById('exportPngBtn');
       const exportExcelBtn = document.getElementById('exportExcelBtn');
       const captureArea = document.getElementById('slipCaptureArea');
+      const ignoreAbsenceCheck = document.getElementById('ignoreAbsenceCheck');
 
       function formatDateSlash(val) {
         if (!val) return '—';
@@ -264,20 +271,31 @@
         return num === 0 ? '-' : num.toFixed(2);
       }
 
-      // معالجة الجدول: دمج عمود الإضافي (index 8) وعمود الحوافز (index 9) في عمود واحد + تنسيق الأصفار
+      // معالجة الجدول: تجاهل الغياب + دمج الإضافي (index 8) والحوافز (index 9) + تنسيق الأصفار
       function formatSlipTable() {
+        const ignoreAbsence = ignoreAbsenceCheck ? ignoreAbsenceCheck.checked : true;
         const rows = document.querySelectorAll('#shiftsTable tr, #invoiceTotals tr');
+
         rows.forEach(tr => {
           const cells = tr.children;
 
-          // إذا قام invoice.js بإدراج 14 عموداً، نقوم بدمج الإضافي (8) والحوافز (9) في خلية واحدة
+          // تجاهل وحذف صفوف الغياب من الجدول
+          if (ignoreAbsence && tr.parentElement.id === 'shiftsTable' && cells.length >= 3) {
+            const statusText = cells[2].textContent.trim();
+            if (statusText.includes('غياب') || statusText === 'غائب') {
+              tr.remove();
+              return;
+            }
+          }
+
+          // دمج الإضافي (8) والحوافز (9) في خلية واحدة
           if (cells.length === 14 && !tr.dataset.merged) {
             const overtimeVal = parseNumeric(cells[8].textContent);
             const bonusVal = parseNumeric(cells[9].textContent);
             const combined = overtimeVal + bonusVal;
 
             cells[8].textContent = formatCellVal(combined);
-            cells[9].remove(); // حذف الخلية الزائدة ليصبح الصف 13 عموداً
+            cells[9].remove();
             tr.dataset.merged = 'true';
           }
 
@@ -307,10 +325,12 @@
           }
         });
 
-        // تحويل الغياب 0 إلى شرطة (-) مثل الصورة
+        // تحويل الغياب إلى شرطة (-) عند تفعيل التجاهل أو عندما يكون 0
         const absEl = document.getElementById('absentDays');
-        if (absEl && (absEl.textContent.trim() === '0' || absEl.textContent.trim() === 'غير متاح')) {
-          absEl.textContent = '-';
+        if (absEl) {
+          if (ignoreAbsence || absEl.textContent.trim() === '0' || absEl.textContent.trim() === 'غير متاح') {
+            absEl.textContent = '-';
+          }
         }
       }
 
@@ -321,6 +341,10 @@
       });
       panelObserver.observe(captureArea, { childList: true, subtree: true, characterData: true });
 
+      if (ignoreAbsenceCheck) {
+        ignoreAbsenceCheck.addEventListener('change', formatSlipTable);
+      }
+
       // 1. تصدير صورة PNG مطابقة للصورة بالملي
       exportPngBtn.addEventListener('click', async () => {
         if (typeof html2canvas === 'undefined') {
@@ -330,7 +354,6 @@
         const empName = document.getElementById('invoiceEmployee')?.textContent.trim() || 'كشف_حساب';
         const safeName = empName.replace(/[\\/:*?"<>|]/g, '_');
 
-        // تثبيت العرض أثناء الالتقاط لضمان نفس أبعاد ونسب الصورة
         captureArea.classList.add('capturing-mode');
         try {
           const canvas = await html2canvas(captureArea, {
@@ -592,5 +615,13 @@
       });
     })();
   </script>
+
+  <!-- Footer -->
+  <footer class="ts-footer no-print">
+    <div class="ts-footer-container">
+      <span>&copy; 2027 <strong>Techno Science</strong>. All rights reserved.</span>
+      <span>T.S Logger System</span>
+    </div>
+  </footer>
 </body>
 </html>
