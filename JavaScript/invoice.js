@@ -1,4 +1,3 @@
-
 /* =========================================
    TS LOGGER - EMPLOYEE INVOICE
 ========================================= */
@@ -50,12 +49,20 @@ function escapeHTML(value) {
 
 function showMessage(message, type = "success") {
   const element = $("message");
+  if (!element) return;
   element.textContent = message;
   element.className = `message ${type}`;
 }
 
 function hideMessage() {
-  $("message").className = "message hidden";
+  const element = $("message");
+  if (!element) return;
+  element.className = "message hidden";
+}
+
+function isIgnoreAbsenceEnabled() {
+  const checkbox = $("ignoreAbsenceCheck");
+  return checkbox ? Boolean(checkbox.checked) : false;
 }
 
 function formatDate(dateString) {
@@ -136,13 +143,11 @@ function normalizeDate(value) {
   return text;
 }
 
-
 function normalizeTime(value, formattedValue = "") {
   if (value === null || value === undefined || value === "") {
     return "";
   }
 
-  // لو Google Sheets رجّع الوقت بصيغة Date object
   if (value instanceof Date) {
     return [
       String(value.getHours()).padStart(2, "0"),
@@ -150,7 +155,6 @@ function normalizeTime(value, formattedValue = "") {
     ].join(":");
   }
 
-  // استخدام القيمة المعروضة من Google Sheets لو كانت وقتًا
   if (formattedValue) {
     const formatted = String(formattedValue).trim();
 
@@ -172,7 +176,6 @@ function normalizeTime(value, formattedValue = "") {
 
   const text = String(value).trim();
 
-  // صيغة Google Visualization Date
   const dateMatch = text.match(
     /^Date\((\d+),(\d+),(\d+),(\d+),(\d+),(\d+)\)$/
   );
@@ -181,7 +184,6 @@ function normalizeTime(value, formattedValue = "") {
     return `${String(Number(dateMatch[4])).padStart(2, "0")}:${String(Number(dateMatch[5])).padStart(2, "0")}`;
   }
 
-  // صيغة Sat Dec 30 1899 08:30:00
   const jsDateMatch = text.match(
     /1899.*?(\d{1,2}):(\d{2})(?::\d{2})?/
   );
@@ -190,7 +192,6 @@ function normalizeTime(value, formattedValue = "") {
     return `${String(Number(jsDateMatch[1])).padStart(2, "0")}:${jsDateMatch[2]}`;
   }
 
-  // صيغة 08:30 أو 08:30:00
   const timeMatch = text.match(/^(\d{1,2}):(\d{2})/);
 
   if (timeMatch) {
@@ -199,7 +200,6 @@ function normalizeTime(value, formattedValue = "") {
 
   return text;
 }
-
 
 function convertGvizCell(cell, columnName) {
   if (!cell || cell.v === null || cell.v === undefined) {
@@ -398,7 +398,7 @@ function getEmployeeShifts(employeeCode, startDate, endDate) {
    DAILY DATA
 ========================================= */
 
-function buildDailyRows(shifts, startDate, endDate) {
+function buildDailyRows(shifts, startDate, endDate, ignoreAbsence = false) {
   const dates = getDateRange(startDate, endDate);
 
   const grouped = {};
@@ -411,11 +411,15 @@ function buildDailyRows(shifts, startDate, endDate) {
     grouped[date].push(shift);
   });
 
-  return dates.map(date => {
+  const rows = [];
+
+  dates.forEach(date => {
     const dayShifts = grouped[date] || [];
 
     if (!dayShifts.length) {
-      return {
+      if (ignoreAbsence) return;
+
+      rows.push({
         date,
         day: getDayName(date),
         status: "غياب",
@@ -431,7 +435,8 @@ function buildDailyRows(shifts, startDate, endDate) {
         advances: 0,
         generalDiscount: 0,
         finalNet: 0
-      };
+      });
+      return;
     }
 
     let actualMinutes = 0;
@@ -470,8 +475,6 @@ function buildDailyRows(shifts, startDate, endDate) {
       }
     });
 
-    // DiscountTotal قد يحتوي بالفعل على خصم التأخير والانصراف.
-    // نطرح الخصمين منه لتحديد الخصم العام فقط.
     const generalDiscount = Math.max(
       0,
       discountTotal - lateDeduction - earlyDeduction
@@ -485,7 +488,9 @@ function buildDailyRows(shifts, startDate, endDate) {
       );
     });
 
-    return {
+    if (!hasAttendance && ignoreAbsence) return;
+
+    rows.push({
       date,
       day: getDayName(date),
       status: hasAttendance ? "حضور" : "غياب",
@@ -506,15 +511,17 @@ function buildDailyRows(shifts, startDate, endDate) {
       generalDiscount,
 
       finalNet
-    };
+    });
   });
+
+  return rows;
 }
 
 /* =========================================
    CALCULATE TOTALS
 ========================================= */
 
-function calculateTotals(rows) {
+function calculateTotals(rows, ignoreAbsence = false) {
   const totals = {
     attendanceDays: 0,
     absentDays: 0,
@@ -539,7 +546,7 @@ function calculateTotals(rows) {
   rows.forEach(row => {
     if (row.status === "حضور") {
       totals.attendanceDays++;
-    } else {
+    } else if (!ignoreAbsence) {
       totals.absentDays++;
     }
 
@@ -557,6 +564,10 @@ function calculateTotals(rows) {
 
     totals.netSalary += row.finalNet;
   });
+
+  if (ignoreAbsence) {
+    totals.absentDays = 0;
+  }
 
   totals.totalEntitlements =
     totals.plannedAmount +
@@ -666,6 +677,7 @@ async function generateInvoice() {
   const employee = getSelectedEmployee();
   const startDate = $("startDate").value;
   const endDate = $("endDate").value;
+  const ignoreAbsence = isIgnoreAbsenceEnabled();
 
   if (!employee) {
     showMessage("اختر الموظف أولاً.", "error");
@@ -720,8 +732,8 @@ async function generateInvoice() {
       return;
     }
 
-    const rows = buildDailyRows(shifts, startDate, endDate);
-    const totals = calculateTotals(rows);
+    const rows = buildDailyRows(shifts, startDate, endDate, ignoreAbsence);
+    const totals = calculateTotals(rows, ignoreAbsence);
 
     const invoice = {
       employeeCode: employee.EmployeeCode,
@@ -896,7 +908,6 @@ async function viewInvoice(id) {
     const invoice = result.data;
 
     const snapshot = JSON.parse(invoice.SnapshotJSON);
-    const totals = snapshot.totals || {};
 
     $("invoiceDetails").innerHTML = `
       <div class="detail-grid">
@@ -969,15 +980,15 @@ async function viewInvoice(id) {
 ========================================= */
 
 function setupEvents() {
-  $("generateBtn").addEventListener("click", generateInvoice);
+  $("generateBtn")?.addEventListener("click", generateInvoice);
 
-  $("registerBtn").addEventListener("click", registerInvoice);
+  $("registerBtn")?.addEventListener("click", registerInvoice);
 
-  $("printBtn").addEventListener("click", printInvoice);
+  $("printBtn")?.addEventListener("click", printInvoice);
 
-  $("archiveBtn").addEventListener("click", loadArchive);
+  $("archiveBtn")?.addEventListener("click", loadArchive);
 
-  $("refreshBtn").addEventListener("click", async () => {
+  $("refreshBtn")?.addEventListener("click", async () => {
     try {
       await loadEmployees();
       await loadArchive();
@@ -987,13 +998,13 @@ function setupEvents() {
     }
   });
 
-  $("closeModalBtn").addEventListener("click", () => {
-    $("invoiceModal").classList.add("hidden");
+  $("closeModalBtn")?.addEventListener("click", () => {
+    $("invoiceModal")?.classList.add("hidden");
   });
 
-  $("invoiceModal").addEventListener("click", event => {
+  $("invoiceModal")?.addEventListener("click", event => {
     if (event.target === $("invoiceModal")) {
-      $("invoiceModal").classList.add("hidden");
+      $("invoiceModal")?.classList.add("hidden");
     }
   });
 }
@@ -1010,8 +1021,10 @@ async function initializeInvoicePage() {
   } catch (error) {
     console.error("Employees Error:", error);
 
-    $("employeeSelect").innerHTML =
-      '<option value="">تعذر تحميل الموظفين</option>';
+    const select = $("employeeSelect");
+    if (select) {
+      select.innerHTML = '<option value="">تعذر تحميل الموظفين</option>';
+    }
 
     showMessage(
       "تعذر تحميل الموظفين. تأكد من صلاحية قراءة Google Sheets.",
