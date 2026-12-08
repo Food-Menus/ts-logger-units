@@ -33,7 +33,7 @@ input {
 }
 
 .container {
-  width: min(1250px, 94%);
+  width: min(1240px, 94%);
   margin: 32px auto;
 }
 
@@ -381,7 +381,7 @@ tbody tr:last-child td {
 @media (max-width: 650px) {
   .container {
     width: 94%;
-    margin: 18px auto;
+    margin: 20px auto;
   }
 
   .page-header {
@@ -418,140 +418,104 @@ tbody tr:last-child td {
   }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 /* ================= Top Navbar ================= */
 .ts-navbar {
-  background: #ffffff;
-  border-bottom: 1px solid #e2e8f0;
+  background: #eff6ff;
+  border-bottom: 1px solid #bfdbfe;
   position: sticky;
   top: 0;
   z-index: 50;
 }
 
 .ts-nav-container {
-  max-width: 1440px;
+  width: min(1240px, 94%);
   margin: 0 auto;
-  padding: 0 24px;
-  min-height: 64px;
+  padding: 16px 0 14px;
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 14px;
 }
 
 .ts-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 12px;
   text-decoration: none;
-  color: #0f172a;
-  font-weight: 700;
-  font-size: 17px;
+  color: #1e3a8a;
+  font-weight: 800;
+  font-size: 26px;
+  letter-spacing: 0.5px;
   white-space: nowrap;
 }
 
 .ts-brand-badge {
   background: #1e3a8a;
   color: #ffffff;
-  padding: 4px 9px;
-  border-radius: 5px;
-  font-size: 12px;
-  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 800;
   letter-spacing: 1px;
 }
 
 .ts-nav-links {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 8px;
   flex-wrap: wrap;
+  width: 100%;
+  padding-top: 10px;
+  border-top: 1px solid #dbeafe;
 }
 
 .ts-nav-links a {
   text-decoration: none;
-  color: #475569;
+  color: #334155;
   font-size: 13.5px;
   font-weight: 600;
-  padding: 8px 13px;
+  padding: 7px 14px;
   border-radius: 6px;
   transition: background-color 0.15s ease, color 0.15s ease;
   white-space: nowrap;
 }
 
 .ts-nav-links a:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: #dbeafe;
+  color: #1e3a8a;
 }
 
 .ts-nav-links a.active {
-  background: #eff6ff;
-  color: #1e3a8a;
-  border: 1px solid #bfdbfe;
+  background: #1e3a8a;
+  color: #ffffff;
+  border: 1px solid #1e3a8a;
 }
 
 /* ================= Footer ================= */
 .ts-footer {
-  background: #ffffff;
-  border-top: 1px solid #e2e8f0;
+  background: #eff6ff;
+  border-top: 1px solid #bfdbfe;
   margin-top: 48px;
-  padding: 20px 24px;
+  padding: 20px 0;
 }
 
 .ts-footer-container {
-  max-width: 1440px;
+  width: min(1240px, 94%);
   margin: 0 auto;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  color: #64748b;
+  color: #475569;
   font-size: 13px;
   direction: ltr;
 }
 
 .ts-footer strong {
-  color: #0f172a;
-  font-weight: 600;
+  color: #1e3a8a;
+  font-weight: 700;
 }
 
 /* ================= Print & Mobile ================= */
@@ -564,14 +528,16 @@ tbody tr:last-child td {
 
 @media (max-width: 850px) {
   .ts-nav-container {
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 14px 16px;
-    gap: 12px;
+    padding: 12px 0;
+    gap: 10px;
+  }
+
+  .ts-brand {
+    font-size: 22px;
   }
 
   .ts-nav-links {
-    width: 100%;
+    justify-content: flex-start;
     overflow-x: auto;
     flex-wrap: nowrap;
     padding-bottom: 4px;
