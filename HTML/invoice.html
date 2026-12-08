@@ -1,627 +1,1045 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TS Logger | كشف حساب الموظف</title>
-  <link rel="stylesheet" href="../CSS/invoice.css">
-</head>
-<body>
-  <nav class="ts-navbar no-print">
-    <div class="ts-nav-container">
-      <a href="../index.html" class="ts-brand">
-        <span class="ts-brand-badge">TS</span>
-        <span>T.S Logger System</span>
-      </a>
+/* =========================================
+   TS LOGGER - EMPLOYEE INVOICE
+========================================= */
 
-      <div class="ts-nav-links">
-        <a href="../index.html">الرئيسية</a>
-        <a href="employees.html">الموظفين</a>
-        <a href="fingerprints_up.html">رفع البصمات</a>
-        <a href="FingerprintReviews.html">مراجعة البصمات</a>
-        <a href="shifts.html">الورديات</a>
-        <a href="transactions.html">التعاملات المالية</a>
-        <a href="invoice.html" class="active">كشف الحساب</a>
-      </div>
-    </div>
-  </nav>
+const API_CONFIG = {
+  EMPLOYEES_SHEET_ID:
+    "1L4wDun9sBgLMdZkA5lqDt2Cgi8B4-lvJTqepq_0nsrw",
 
-  <main class="container">
+  EMPLOYEES_SHEET_NAME: "Employees",
 
-    <section class="panel filters-panel no-print">
-      <h2>إعداد كشف الحساب</h2>
+  SHIFTS_SHEET_ID:
+    "1dhpJ4DcGS6gmE4UG5PlxMKtnsNOEca4ut7ssE7zN0Wg",
 
-      <div class="filters">
-        <div class="field">
-          <label for="employeeSelect">الموظف</label>
-          <select id="employeeSelect">
-            <option value="">جاري تحميل الموظفين...</option>
-          </select>
-        </div>
+  SHIFTS_SHEET_NAME: "Shifts",
 
-        <div class="field">
-          <label for="startDate">من تاريخ</label>
-          <input type="date" id="startDate">
-        </div>
+  INVOICES_API: "https://script.google.com/macros/s/AKfycbzKyPWC183qOzCeX0FH4eEC-e3QAnaiaKydKkIpDoUwNiFUkFnV2JJLIhWwHkAcXuoF/exec"
+};
 
-        <div class="field">
-          <label for="endDate">إلى تاريخ</label>
-          <input type="date" id="endDate">
-        </div>
+let employees = [];
+let allShifts = [];
+let currentInvoice = null;
 
-        <button class="btn btn-primary" id="generateBtn">عرض كشف الحساب</button>
-      </div>
+/* =========================================
+   BASIC HELPERS
+========================================= */
 
-      <div style="margin-top: 14px; display: flex; align-items: center; gap: 8px;">
-        <input type="checkbox" id="ignoreAbsenceCheck" checked style="width: 17px; height: 17px; min-height: auto; cursor: pointer;">
-        <label for="ignoreAbsenceCheck" style="margin: 0; font-size: 13px; color: #334155; font-weight: 600; cursor: pointer;">
-          تجاهل أيام الغياب من الكشف
-        </label>
-      </div>
+function $(id) {
+  return document.getElementById(id);
+}
 
-      <div id="message" class="message hidden"></div>
-    </section>
+function num(value) {
+  const result = Number(value);
+  return Number.isFinite(result) ? result : 0;
+}
 
-    <!-- ورقة الفاتورة المطابقة للصورة بالملي -->
-    <section class="panel invoice-panel classic-slip" id="invoicePanel">
+function money(value) {
+  return num(value).toFixed(2);
+}
 
-      <!-- منطقة الطباعة والتصدير كصورة PNG -->
-      <div id="slipCaptureArea" class="slip-capture-area">
-        <!-- رأس الفاتورة -->
-        <div class="slip-top-header">
-          <div class="slip-dates">
-            <span>من تاريخ : <strong id="displayStartDate">—</strong></span>
-            <span>الى تاريخ : <strong id="displayEndDate">—</strong></span>
-          </div>
-          <div class="slip-employee-row">
-            <span>الموظف : <strong id="invoiceEmployee">لم يتم اختيار موظف</strong></span>
-          </div>
-        </div>
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[char]);
+}
 
-        <!-- عنصر مخفي للحفاظ على توافق invoice.js -->
-        <div id="invoicePeriod" style="display: none;"></div>
+function showMessage(message, type = "success") {
+  const element = $("message");
+  if (!element) return;
+  element.textContent = message;
+  element.className = `message ${type}`;
+}
 
-        <!-- الجدول (13 عمود بعد دمج الإضافي والحوافز) -->
-        <div class="table-wrapper slip-table-wrapper">
-          <table class="invoice-table slip-table" id="invoiceTable">
-            <thead>
-              <tr>
-                <th>التاريخ</th>
-                <th>اليوم</th>
-                <th>الحالة</th>
-                <th>الحضور</th>
-                <th>الانصراف</th>
-                <th>عدد ساعات</th>
-                <th>عدد س الوردية</th>
-                <th>قيمة الوردية</th>
-                <th>اضافي وحوافز</th>
-                <th>التأخير</th>
-                <th>انصراف مبكر</th>
-                <th>سلف</th>
-                <th>خصم</th>
-              </tr>
-            </thead>
+function hideMessage() {
+  const element = $("message");
+  if (!element) return;
+  element.className = "message hidden";
+}
 
-            <tbody id="shiftsTable">
-              <tr>
-                <td colspan="13" class="empty">
-                  اختر الموظف والفترة لعرض كشف الحساب.
-                </td>
-              </tr>
-            </tbody>
+function isIgnoreAbsenceEnabled() {
+  const checkbox = $("ignoreAbsenceCheck");
+  return checkbox ? Boolean(checkbox.checked) : false;
+}
 
-            <tfoot id="invoiceTotals">
-              <tr>
-                <td colspan="13">الإجماليات ستظهر هنا بعد عرض الكشف.</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+function formatDate(dateString) {
+  if (!dateString) return "—";
 
-        <!-- ملخص ما تحت الجدول (3 أعمدة أفقية مطابقة للصورة) -->
-        <div class="slip-bottom-summary">
-          <!-- العمود اليمين: الحضور والغياب -->
-          <div class="slip-col-right">
-            <div class="slip-stat-row">
-              <span>عدد ايام الحضور:</span>
-              <strong id="attendanceDays">0</strong>
-            </div>
-            <div class="slip-stat-row">
-              <span>عدد ايام الغياب:</span>
-              <strong id="absentDays">-</strong>
-            </div>
-          </div>
+  const parts = dateString.split("-");
+  if (parts.length !== 3) return dateString;
 
-          <!-- العمود الأوسط: قيمة الساعة -->
-          <div class="slip-col-center">
-            <div class="slip-stat-row">
-              <span>قيمة ساعة الموظف :</span>
-              <strong id="hourlyRate">0.00</strong>
-            </div>
-          </div>
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
 
-          <!-- العمود الشمال: الاستحقاقات والاستقطاعات والصافي -->
-          <div class="slip-col-left">
-            <div class="slip-money-row">
-              <span>اجمالي الاستحقاقات :</span>
-              <strong id="totalEntitlements">0.00</strong>
-            </div>
-            <div class="slip-money-row">
-              <span>اجمالي الاستقطاعات :</span>
-              <strong id="totalDeductions">0.00</strong>
-            </div>
-            <div class="slip-money-row slip-net-row">
-              <span>الصـــــــــــــافى :</span>
-              <strong id="netSalary">0.00</strong>
-            </div>
-          </div>
-        </div>
-      </div>
+function getDateObject(dateString) {
+  const [year, month, day] = dateString.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
 
-      <!-- أزرار التحكم والتصدير -->
-      <div class="invoice-actions no-print">
-        <button class="btn btn-outline" id="printBtn" disabled>
-          طباعة كشف الحساب
-        </button>
-        <button class="btn btn-outline" id="exportPngBtn" disabled>
-          تصدير صورة PNG
-        </button>
-        <button class="btn btn-outline" id="exportExcelBtn" disabled>
-          تصدير Excel
-        </button>
-        <button class="btn btn-success" id="registerBtn" disabled>
-          تسجيل الفاتورة
-        </button>
-      </div>
-    </section>
+function getDayName(dateString) {
+  return getDateObject(dateString).toLocaleDateString("ar-EG", {
+    weekday: "long"
+  });
+}
 
-    <section class="panel archive-panel no-print">
-      <div class="section-heading">
-        <div>
-          <h2>أرشيف الفواتير</h2>
-          <p>الفواتير التي تم تسجيلها مسبقًا.</p>
-        </div>
-        <button class="btn btn-outline" id="archiveBtn">تحديث الأرشيف</button>
-      </div>
+function getDateRange(startDate, endDate) {
+  const dates = [];
+  const current = getDateObject(startDate);
+  const end = getDateObject(endDate);
 
-      <div class="table-wrapper">
-        <table class="archive-table">
-          <thead>
-            <tr>
-              <th>رقم الفاتورة</th>
-              <th>الموظف</th>
-              <th>الفترة</th>
-              <th>الحضور</th>
-              <th>الغياب</th>
-              <th>صافي الراتب</th>
-              <th>الحالة</th>
-              <th>التفاصيل</th>
-            </tr>
-          </thead>
-          <tbody id="archiveTable">
-            <tr>
-              <td colspan="8" class="empty">اضغط تحديث الأرشيف.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
+  while (current <= end) {
+    const year = current.getFullYear();
+    const month = String(current.getMonth() + 1).padStart(2, "0");
+    const day = String(current.getDate()).padStart(2, "0");
 
-  </main>
+    dates.push(`${year}-${month}-${day}`);
+    current.setDate(current.getDate() + 1);
+  }
 
-  <div class="modal hidden" id="invoiceModal">
-    <div class="modal-content">
-      <button class="modal-close" id="closeModalBtn">×</button>
-      <h2>تفاصيل الفاتورة المحفوظة</h2>
-      <div id="invoiceDetails"></div>
-    </div>
-  </div>
+  return dates;
+}
 
-  <!-- مكتبات التصدير -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+/* =========================================
+   GVIZ VALUE CONVERSION
+========================================= */
 
-  <!-- السكربت الأساسي للنظام -->
-  <script src="../JavaScript/invoice.js"></script>
+function normalizeDate(value) {
+  if (!value) return "";
 
-  <!-- سكربت المواءمة البصرية، تجاهل أيام الغياب، دمج الإضافي والحوافز، وتصدير PNG و Excel -->
-  <script>
-    (function () {
-      const startInput = document.getElementById('startDate');
-      const endInput = document.getElementById('endDate');
-      const dispStart = document.getElementById('displayStartDate');
-      const dispEnd = document.getElementById('displayEndDate');
-      const printBtn = document.getElementById('printBtn');
-      const exportPngBtn = document.getElementById('exportPngBtn');
-      const exportExcelBtn = document.getElementById('exportExcelBtn');
-      const captureArea = document.getElementById('slipCaptureArea');
-      const ignoreAbsenceCheck = document.getElementById('ignoreAbsenceCheck');
+  const text = String(value).trim();
 
-      function formatDateSlash(val) {
-        if (!val) return '—';
-        return val.replace(/-/g, '/');
-      }
+  const isoMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
 
-      function syncDates() {
-        dispStart.textContent = formatDateSlash(startInput.value);
-        dispEnd.textContent = formatDateSlash(endInput.value);
-      }
+  const dateMatch = text.match(
+    /^Date\((\d+),(\d+),(\d+)(?:,.*)?\)$/
+  );
 
-      startInput.addEventListener('change', syncDates);
-      endInput.addEventListener('change', syncDates);
-      document.getElementById('generateBtn').addEventListener('click', syncDates);
+  if (dateMatch) {
+    const year = Number(dateMatch[1]);
+    const month = Number(dateMatch[2]) + 1;
+    const day = Number(dateMatch[3]);
 
-      // مزامنة تفعيل أزرار PNG و Excel مع زر الطباعة
-      const btnObserver = new MutationObserver(() => {
-        const isDisabled = printBtn.disabled;
-        exportPngBtn.disabled = isDisabled;
-        exportExcelBtn.disabled = isDisabled;
+    return [
+      year,
+      String(month).padStart(2, "0"),
+      String(day).padStart(2, "0")
+    ].join("-");
+  }
+
+  const parsed = new Date(text);
+
+  if (!Number.isNaN(parsed.getTime())) {
+    return [
+      parsed.getFullYear(),
+      String(parsed.getMonth() + 1).padStart(2, "0"),
+      String(parsed.getDate()).padStart(2, "0")
+    ].join("-");
+  }
+
+  return text;
+}
+
+function normalizeTime(value, formattedValue = "") {
+  if (value === null || value === undefined || value === "") {
+    return "";
+  }
+
+  if (value instanceof Date) {
+    return [
+      String(value.getHours()).padStart(2, "0"),
+      String(value.getMinutes()).padStart(2, "0")
+    ].join(":");
+  }
+
+  if (formattedValue) {
+    const formatted = String(formattedValue).trim();
+
+    const formattedMatch = formatted.match(
+      /(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i
+    );
+
+    if (formattedMatch) {
+      let hours = Number(formattedMatch[1]);
+      const minutes = formattedMatch[2];
+      const period = (formattedMatch[4] || "").toUpperCase();
+
+      if (period === "PM" && hours < 12) hours += 12;
+      if (period === "AM" && hours === 12) hours = 0;
+
+      return `${String(hours).padStart(2, "0")}:${minutes}`;
+    }
+  }
+
+  const text = String(value).trim();
+
+  const dateMatch = text.match(
+    /^Date\((\d+),(\d+),(\d+),(\d+),(\d+),(\d+)\)$/
+  );
+
+  if (dateMatch) {
+    return `${String(Number(dateMatch[4])).padStart(2, "0")}:${String(Number(dateMatch[5])).padStart(2, "0")}`;
+  }
+
+  const jsDateMatch = text.match(
+    /1899.*?(\d{1,2}):(\d{2})(?::\d{2})?/
+  );
+
+  if (jsDateMatch) {
+    return `${String(Number(jsDateMatch[1])).padStart(2, "0")}:${jsDateMatch[2]}`;
+  }
+
+  const timeMatch = text.match(/^(\d{1,2}):(\d{2})/);
+
+  if (timeMatch) {
+    return `${String(Number(timeMatch[1])).padStart(2, "0")}:${timeMatch[2]}`;
+  }
+
+  return text;
+}
+
+function convertGvizCell(cell, columnName) {
+  if (!cell || cell.v === null || cell.v === undefined) {
+    return "";
+  }
+
+  const value = cell.v;
+  const formatted = cell.f || "";
+
+  if (
+    /Date$/i.test(columnName) ||
+    columnName === "PlannedStartDate"
+  ) {
+    return normalizeDate(value);
+  }
+
+  if (
+    /Time$/i.test(columnName) ||
+    columnName === "AttendanceTime" ||
+    columnName === "DepartureTime"
+  ) {
+    return normalizeTime(value, formatted);
+  }
+
+  return value;
+}
+
+/* =========================================
+   GOOGLE SHEETS READER
+========================================= */
+
+async function readGoogleSheet(sheetID, sheetName) {
+  const url =
+    `https://docs.google.com/spreadsheets/d/${sheetID}/gviz/tq` +
+    `?tqx=out:json&headers=1&sheet=${encodeURIComponent(sheetName)}`;
+
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error(`Google Sheets Error: ${response.status}`);
+  }
+
+  const responseText = await response.text();
+
+  const start = responseText.indexOf("{");
+  const end = responseText.lastIndexOf("}");
+
+  if (start === -1 || end === -1) {
+    throw new Error("Google Sheets returned an invalid response.");
+  }
+
+  const result = JSON.parse(
+    responseText.substring(start, end + 1)
+  );
+
+  if (!result.table) {
+    throw new Error("Unable to read the spreadsheet.");
+  }
+
+  const columns = result.table.cols.map((column, index) => {
+    return column.label || column.id || `Column${index}`;
+  });
+
+  return result.table.rows.map(row => {
+    const item = {};
+
+    row.c.forEach((cell, index) => {
+      if (index >= columns.length) return;
+
+      const columnName = columns[index];
+      item[columnName] = convertGvizCell(cell, columnName);
+    });
+
+    return item;
+  });
+}
+
+/* =========================================
+   INVOICES API
+========================================= */
+
+async function invoiceAPI(action, data = {}) {
+  if (
+    !API_CONFIG.INVOICES_API ||
+    API_CONFIG.INVOICES_API.includes("PUT_YOUR")
+  ) {
+    throw new Error("ضع رابط Web App الخاص بالفواتير داخل INVOICES_API.");
+  }
+
+  const readActions = ["list", "get"];
+  let url = API_CONFIG.INVOICES_API;
+  const options = {};
+
+  if (readActions.includes(action)) {
+    const params = new URLSearchParams({
+      action,
+      ...data
+    });
+
+    url += `?${params.toString()}`;
+  } else {
+    options.method = "POST";
+    options.headers = {
+      "Content-Type": "text/plain;charset=utf-8"
+    };
+
+    options.body = JSON.stringify({
+      action,
+      ...data
+    });
+  }
+
+  const response = await fetch(url, options);
+
+  if (!response.ok) {
+    throw new Error(`Invoices API Error: ${response.status}`);
+  }
+
+  const result = await response.json();
+
+  if (!result.success) {
+    throw new Error(result.message || "Invoice API request failed.");
+  }
+
+  return result;
+}
+
+/* =========================================
+   LOAD EMPLOYEES
+========================================= */
+
+async function loadEmployees() {
+  const select = $("employeeSelect");
+
+  select.innerHTML = '<option value="">جاري تحميل الموظفين...</option>';
+
+  employees = await readGoogleSheet(
+    API_CONFIG.EMPLOYEES_SHEET_ID,
+    API_CONFIG.EMPLOYEES_SHEET_NAME
+  );
+
+  employees = employees.filter(employee => employee.EmployeeCode);
+
+  select.innerHTML = '<option value="">اختر الموظف</option>';
+
+  employees.forEach(employee => {
+    const option = document.createElement("option");
+
+    option.value = employee.EmployeeCode;
+    option.textContent =
+      `${employee.EmployeeName || "بدون اسم"} - ${employee.EmployeeCode}`;
+
+    select.appendChild(option);
+  });
+}
+
+function getSelectedEmployee() {
+  const code = $("employeeSelect").value;
+
+  return employees.find(employee => {
+    return String(employee.EmployeeCode) === String(code);
+  });
+}
+
+/* =========================================
+   LOAD SHIFTS
+========================================= */
+
+async function loadShifts() {
+  allShifts = await readGoogleSheet(
+    API_CONFIG.SHIFTS_SHEET_ID,
+    API_CONFIG.SHIFTS_SHEET_NAME
+  );
+
+  return allShifts;
+}
+
+function getShiftDate(shift) {
+  return normalizeDate(
+    shift.PlannedStartDate || shift.AttendanceDate
+  );
+}
+
+function getEmployeeShifts(employeeCode, startDate, endDate) {
+  return allShifts.filter(shift => {
+    const sameEmployee =
+      String(shift.EmployeeCode) === String(employeeCode);
+
+    const date = getShiftDate(shift);
+
+    return sameEmployee && date >= startDate && date <= endDate;
+  });
+}
+
+/* =========================================
+   DAILY DATA
+========================================= */
+
+function buildDailyRows(shifts, startDate, endDate, ignoreAbsence = false) {
+  const dates = getDateRange(startDate, endDate);
+
+  const grouped = {};
+
+  shifts.forEach(shift => {
+    const date = getShiftDate(shift);
+    if (!date) return;
+
+    if (!grouped[date]) grouped[date] = [];
+    grouped[date].push(shift);
+  });
+
+  const rows = [];
+
+  dates.forEach(date => {
+    const dayShifts = grouped[date] || [];
+
+    if (!dayShifts.length) {
+      if (ignoreAbsence) return;
+
+      rows.push({
+        date,
+        day: getDayName(date),
+        status: "غياب",
+        attendance: "",
+        departure: "",
+        actualHours: 0,
+        plannedHours: 0,
+        plannedAmount: 0,
+        extra: 0,
+        incentives: 0,
+        lateDeduction: 0,
+        earlyDeduction: 0,
+        advances: 0,
+        generalDiscount: 0,
+        finalNet: 0
       });
-      btnObserver.observe(printBtn, { attributes: true, attributeFilter: ['disabled'] });
+      return;
+    }
 
-      function parseNumeric(txt) {
-        if (!txt) return 0;
-        const clean = txt.replace(/,/g, '').replace(/جنيه|ج\.م/g, '').trim();
-        if (clean === '-' || clean === '—' || clean === '') return 0;
-        const n = parseFloat(clean);
-        return isNaN(n) ? 0 : n;
+    let actualMinutes = 0;
+    let plannedHours = 0;
+    let plannedAmount = 0;
+    let extra = 0;
+    let lateDeduction = 0;
+    let earlyDeduction = 0;
+    let advances = 0;
+    let discountTotal = 0;
+    let finalNet = 0;
+
+    const attendanceTimes = [];
+    const departureTimes = [];
+
+    dayShifts.forEach(shift => {
+      actualMinutes += num(shift.ActualWorkMinutes);
+      plannedHours += num(shift.PlannedHours);
+      plannedAmount += num(shift.PlannedAmount);
+
+      extra += num(shift.BonusTotal);
+
+      lateDeduction += num(shift.LateDeduction);
+      earlyDeduction += num(shift.EarlyLeaveDeduction);
+
+      advances += num(shift.AdvanceTotal);
+      discountTotal += num(shift.DiscountTotal);
+      finalNet += num(shift.FinalNet);
+
+      if (shift.AttendanceTime) {
+        attendanceTimes.push(String(shift.AttendanceTime));
       }
 
-      function formatCellVal(num) {
-        return num === 0 ? '-' : num.toFixed(2);
+      if (shift.DepartureTime) {
+        departureTimes.push(String(shift.DepartureTime));
       }
+    });
 
-      // معالجة الجدول: تجاهل الغياب + دمج الإضافي (index 8) والحوافز (index 9) + تنسيق الأصفار
-      function formatSlipTable() {
-        const ignoreAbsence = ignoreAbsenceCheck ? ignoreAbsenceCheck.checked : true;
-        const rows = document.querySelectorAll('#shiftsTable tr, #invoiceTotals tr');
+    const generalDiscount = Math.max(
+      0,
+      discountTotal - lateDeduction - earlyDeduction
+    );
 
-        rows.forEach(tr => {
-          const cells = tr.children;
+    const hasAttendance = dayShifts.some(shift => {
+      return Boolean(
+        shift.AttendanceTime ||
+        shift.AttendanceRecordKey ||
+        num(shift.ActualWorkMinutes) > 0
+      );
+    });
 
-          // تجاهل وحذف صفوف الغياب من الجدول
-          if (ignoreAbsence && tr.parentElement.id === 'shiftsTable' && cells.length >= 3) {
-            const statusText = cells[2].textContent.trim();
-            if (statusText.includes('غياب') || statusText === 'غائب') {
-              tr.remove();
-              return;
-            }
-          }
+    if (!hasAttendance && ignoreAbsence) return;
 
-          // دمج الإضافي (8) والحوافز (9) في خلية واحدة
-          if (cells.length === 14 && !tr.dataset.merged) {
-            const overtimeVal = parseNumeric(cells[8].textContent);
-            const bonusVal = parseNumeric(cells[9].textContent);
-            const combined = overtimeVal + bonusVal;
+    rows.push({
+      date,
+      day: getDayName(date),
+      status: hasAttendance ? "حضور" : "غياب",
 
-            cells[8].textContent = formatCellVal(combined);
-            cells[9].remove();
-            tr.dataset.merged = 'true';
-          }
+      attendance: attendanceTimes.sort()[0] || "",
+      departure: departureTimes.sort().at(-1) || "",
 
-          // تحديث colspan للرسائل الفارغة إن وجدت
-          if (cells.length === 1 && cells[0].getAttribute('colspan') === '14') {
-            cells[0].setAttribute('colspan', '13');
-          }
+      actualHours: actualMinutes / 60,
+      plannedHours,
+      plannedAmount,
 
-          // تنسيق الأصفار إلى شرطة (-) في الأعمدة المالية (من العمود 7 إلى 12)
-          if (cells.length === 13) {
-            for (let i = 7; i < 13; i++) {
-              const txt = cells[i].textContent.trim();
-              if (txt === '0' || txt === '0.00' || txt === '0.00 جنيه' || txt === '0.00 ج.م') {
-                cells[i].textContent = '-';
-              } else if (txt.includes('جنيه') || txt.includes('ج.م')) {
-                cells[i].textContent = txt.replace(/جنيه|ج\.م/g, '').trim();
-              }
-            }
-          }
-        });
+      extra,
+      incentives: 0,
 
-        // تنسيق أرقام الملخص السفلي لإزالة كلمة "جنيه"
-        ['hourlyRate', 'totalEntitlements', 'totalDeductions', 'netSalary'].forEach(id => {
-          const el = document.getElementById(id);
-          if (el && (el.textContent.includes('جنيه') || el.textContent.includes('ج.م'))) {
-            el.textContent = el.textContent.replace(/جنيه|ج\.م/g, '').trim();
-          }
-        });
+      lateDeduction,
+      earlyDeduction,
+      advances,
+      generalDiscount,
 
-        // تحويل الغياب إلى شرطة (-) عند تفعيل التجاهل أو عندما يكون 0
-        const absEl = document.getElementById('absentDays');
-        if (absEl) {
-          if (ignoreAbsence || absEl.textContent.trim() === '0' || absEl.textContent.trim() === 'غير متاح') {
-            absEl.textContent = '-';
-          }
-        }
-      }
+      finalNet
+    });
+  });
 
-      const panelObserver = new MutationObserver(() => {
-        panelObserver.disconnect();
-        formatSlipTable();
-        panelObserver.observe(captureArea, { childList: true, subtree: true, characterData: true });
+  return rows;
+}
+
+/* =========================================
+   CALCULATE TOTALS
+========================================= */
+
+function calculateTotals(rows, ignoreAbsence = false) {
+  const totals = {
+    attendanceDays: 0,
+    absentDays: 0,
+
+    actualHours: 0,
+    plannedHours: 0,
+    plannedAmount: 0,
+
+    extra: 0,
+    incentives: 0,
+
+    lateDeduction: 0,
+    earlyDeduction: 0,
+    advances: 0,
+    generalDiscount: 0,
+
+    totalEntitlements: 0,
+    totalDeductions: 0,
+    netSalary: 0
+  };
+
+  rows.forEach(row => {
+    if (row.status === "حضور") {
+      totals.attendanceDays++;
+    } else if (!ignoreAbsence) {
+      totals.absentDays++;
+    }
+
+    totals.actualHours += row.actualHours;
+    totals.plannedHours += row.plannedHours;
+    totals.plannedAmount += row.plannedAmount;
+
+    totals.extra += row.extra;
+    totals.incentives += row.incentives;
+
+    totals.lateDeduction += row.lateDeduction;
+    totals.earlyDeduction += row.earlyDeduction;
+    totals.advances += row.advances;
+    totals.generalDiscount += row.generalDiscount;
+
+    totals.netSalary += row.finalNet;
+  });
+
+  if (ignoreAbsence) {
+    totals.absentDays = 0;
+  }
+
+  totals.totalEntitlements =
+    totals.plannedAmount +
+    totals.extra +
+    totals.incentives;
+
+  totals.totalDeductions =
+    totals.lateDeduction +
+    totals.earlyDeduction +
+    totals.advances +
+    totals.generalDiscount;
+
+  return totals;
+}
+
+/* =========================================
+   RENDER INVOICE TABLE
+========================================= */
+
+function renderInvoice(invoice) {
+  currentInvoice = invoice;
+
+  $("invoicePeriod").textContent =
+    `من تاريخ ${formatDate(invoice.periodStart)} إلى تاريخ ${formatDate(invoice.periodEnd)}`;
+
+  $("invoiceEmployee").textContent = invoice.employeeName;
+
+  $("attendanceDays").textContent =
+    `${invoice.totals.attendanceDays} يوم`;
+
+  $("absentDays").textContent =
+    `${invoice.totals.absentDays} يوم`;
+
+  $("hourlyRate").textContent =
+    `${money(invoice.hourlyRate)} جنيه`;
+
+  $("totalEntitlements").textContent =
+    `${money(invoice.totals.totalEntitlements)} جنيه`;
+
+  $("totalDeductions").textContent =
+    `${money(invoice.totals.totalDeductions)} جنيه`;
+
+  $("netSalary").textContent =
+    `${money(invoice.totals.netSalary)} جنيه`;
+
+  const tbody = $("shiftsTable");
+
+  if (!invoice.rows.length) {
+    tbody.innerHTML = `
+      <tr><td colspan="14" class="empty">لا توجد أيام لعرضها.</td></tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = invoice.rows.map(row => {
+    const rowClass = row.status === "حضور"
+      ? "present-row"
+      : "absent-row";
+
+    return `
+      <tr class="${rowClass}">
+        <td>${formatDate(row.date)}</td>
+        <td>${escapeHTML(row.day)}</td>
+        <td>${escapeHTML(row.status)}</td>
+        <td>${escapeHTML(row.attendance || "—")}</td>
+        <td>${escapeHTML(row.departure || "—")}</td>
+        <td>${money(row.actualHours)}</td>
+        <td>${money(row.plannedHours)}</td>
+        <td>${money(row.plannedAmount)}</td>
+        <td>${money(row.extra)}</td>
+        <td>${money(row.incentives)}</td>
+        <td>${money(row.lateDeduction)}</td>
+        <td>${money(row.earlyDeduction)}</td>
+        <td>${money(row.advances)}</td>
+        <td>${money(row.generalDiscount)}</td>
+      </tr>
+    `;
+  }).join("");
+
+  renderTotalsRow(invoice.totals);
+}
+
+function renderTotalsRow(totals) {
+  $("invoiceTotals").innerHTML = `
+    <tr>
+      <td colspan="5">الإجمالي</td>
+      <td>${money(totals.actualHours)}</td>
+      <td>${money(totals.plannedHours)}</td>
+      <td>${money(totals.plannedAmount)}</td>
+      <td>${money(totals.extra)}</td>
+      <td>${money(totals.incentives)}</td>
+      <td>${money(totals.lateDeduction)}</td>
+      <td>${money(totals.earlyDeduction)}</td>
+      <td>${money(totals.advances)}</td>
+      <td>${money(totals.generalDiscount)}</td>
+    </tr>
+  `;
+}
+
+/* =========================================
+   GENERATE INVOICE
+========================================= */
+
+async function generateInvoice() {
+  hideMessage();
+
+  const employee = getSelectedEmployee();
+  const startDate = $("startDate").value;
+  const endDate = $("endDate").value;
+  const ignoreAbsence = isIgnoreAbsenceEnabled();
+
+  if (!employee) {
+    showMessage("اختر الموظف أولاً.", "error");
+    return;
+  }
+
+  if (!startDate || !endDate) {
+    showMessage("حدد تاريخ البداية والنهاية.", "error");
+    return;
+  }
+
+  if (startDate > endDate) {
+    showMessage("تاريخ البداية يجب أن يكون قبل تاريخ النهاية.", "error");
+    return;
+  }
+
+  const button = $("generateBtn");
+  button.disabled = true;
+  button.textContent = "جاري تجهيز الكشف...";
+
+  try {
+    await loadShifts();
+
+    const shifts = getEmployeeShifts(
+      employee.EmployeeCode,
+      startDate,
+      endDate
+    );
+
+    if (!shifts.length) {
+      currentInvoice = null;
+      $("registerBtn").disabled = true;
+      $("printBtn").disabled = true;
+
+      $("shiftsTable").innerHTML = `
+        <tr>
+          <td colspan="14" class="empty">
+            لا توجد شيفتات مسجلة لهذا الموظف خلال الفترة.
+          </td>
+        </tr>
+      `;
+
+      $("invoiceTotals").innerHTML = `
+        <tr><td colspan="14">لا توجد إجماليات.</td></tr>
+      `;
+
+      showMessage(
+        "لا توجد شيفتات لهذا الموظف في الفترة المحددة، لذلك لم يتم إنشاء فاتورة.",
+        "error"
+      );
+
+      return;
+    }
+
+    const rows = buildDailyRows(shifts, startDate, endDate, ignoreAbsence);
+    const totals = calculateTotals(rows, ignoreAbsence);
+
+    const invoice = {
+      employeeCode: employee.EmployeeCode,
+      employeeName: employee.EmployeeName || "",
+      hourlyRate: num(employee.HourlyRate),
+
+      periodStart: startDate,
+      periodEnd: endDate,
+      issueDate: new Date().toISOString(),
+
+      rows,
+      totals
+    };
+
+    renderInvoice(invoice);
+
+    $("registerBtn").disabled = false;
+    $("printBtn").disabled = false;
+
+    showMessage("تم تجهيز كشف الحساب بنجاح.");
+
+  } catch (error) {
+    console.error("Generate Invoice Error:", error);
+    showMessage(error.message, "error");
+
+  } finally {
+    button.disabled = false;
+    button.textContent = "عرض كشف الحساب";
+  }
+}
+
+/* =========================================
+   REGISTER INVOICE
+========================================= */
+
+async function registerInvoice() {
+  if (!currentInvoice || !currentInvoice.rows.length) {
+    showMessage("لا يوجد كشف حساب جاهز للتسجيل.", "error");
+    return;
+  }
+
+  const confirmed = confirm(
+    "هل تريد تسجيل الفاتورة وحفظ نسخة ثابتة منها في الأرشيف؟"
+  );
+
+  if (!confirmed) return;
+
+  const button = $("registerBtn");
+  button.disabled = true;
+  button.textContent = "جاري التسجيل...";
+
+  try {
+    const totals = currentInvoice.totals;
+
+    const data = {
+      EmployeeCode: currentInvoice.employeeCode,
+      EmployeeName: currentInvoice.employeeName,
+
+      PeriodStart: currentInvoice.periodStart,
+      PeriodEnd: currentInvoice.periodEnd,
+      IssueDate: currentInvoice.issueDate,
+
+      AttendanceDays: totals.attendanceDays,
+      AbsentDays: totals.absentDays,
+
+      TotalEntitlements: totals.totalEntitlements,
+      TotalDeductions: totals.totalDeductions,
+      NetSalary: totals.netSalary,
+
+      SnapshotJSON: JSON.stringify(currentInvoice)
+    };
+
+    await invoiceAPI("create", { data });
+
+    showMessage("تم تسجيل الفاتورة بنجاح وحفظها في الأرشيف.");
+
+    await loadArchive();
+
+  } catch (error) {
+    console.error("Register Invoice Error:", error);
+    showMessage(error.message, "error");
+
+  } finally {
+    button.disabled = false;
+    button.textContent = "تسجيل الفاتورة";
+  }
+}
+
+/* =========================================
+   PRINT
+========================================= */
+
+function printInvoice() {
+  if (!currentInvoice) {
+    showMessage("اعرض كشف الحساب أولاً.", "error");
+    return;
+  }
+
+  window.print();
+}
+
+/* =========================================
+   ARCHIVE
+========================================= */
+
+async function loadArchive() {
+  const tbody = $("archiveTable");
+
+  tbody.innerHTML = `
+    <tr><td colspan="8" class="empty">جاري تحميل الأرشيف...</td></tr>
+  `;
+
+  try {
+    const result = await invoiceAPI("list");
+    const invoices = result.data || [];
+
+    if (!invoices.length) {
+      tbody.innerHTML = `
+        <tr><td colspan="8" class="empty">لا توجد فواتير مسجلة.</td></tr>
+      `;
+      return;
+    }
+
+    tbody.innerHTML = invoices.map(invoice => `
+      <tr>
+        <td>${escapeHTML(String(invoice.InvoiceID).substring(0, 8))}</td>
+        <td>${escapeHTML(invoice.EmployeeName)}</td>
+        <td>
+          ${formatDate(invoice.PeriodStart)}
+          -
+          ${formatDate(invoice.PeriodEnd)}
+        </td>
+        <td>${num(invoice.AttendanceDays)}</td>
+        <td>${num(invoice.AbsentDays)}</td>
+        <td>${money(invoice.NetSalary)} جنيه</td>
+        <td><span class="status">مسجلة</span></td>
+        <td>
+          <button
+            class="small-btn"
+            data-invoice-id="${escapeHTML(invoice.InvoiceID)}"
+          >عرض</button>
+        </td>
+      </tr>
+    `).join("");
+
+    tbody.querySelectorAll("[data-invoice-id]").forEach(button => {
+      button.addEventListener("click", () => {
+        viewInvoice(button.dataset.invoiceId);
       });
-      panelObserver.observe(captureArea, { childList: true, subtree: true, characterData: true });
+    });
 
-      if (ignoreAbsenceCheck) {
-        ignoreAbsenceCheck.addEventListener('change', formatSlipTable);
-      }
+  } catch (error) {
+    console.error("Archive Error:", error);
 
-      // 1. تصدير صورة PNG مطابقة للصورة بالملي
-      exportPngBtn.addEventListener('click', async () => {
-        if (typeof html2canvas === 'undefined') {
-          alert('مكتبة html2canvas غير محملة');
-          return;
-        }
-        const empName = document.getElementById('invoiceEmployee')?.textContent.trim() || 'كشف_حساب';
-        const safeName = empName.replace(/[\\/:*?"<>|]/g, '_');
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="8" class="empty">
+          ${escapeHTML(error.message)}
+        </td>
+      </tr>
+    `;
+  }
+}
 
-        captureArea.classList.add('capturing-mode');
-        try {
-          const canvas = await html2canvas(captureArea, {
-            scale: 2,
-            backgroundColor: '#ffffff',
-            useCORS: true,
-            logging: false
-          });
-          const link = document.createElement('a');
-          link.download = `${safeName}.png`;
-          link.href = canvas.toDataURL('image/png');
-          link.click();
-        } finally {
-          captureArea.classList.remove('capturing-mode');
-        }
-      });
+/* =========================================
+   VIEW SAVED INVOICE
+========================================= */
 
-      // 2. تصدير Excel بنفس الشكل والتنسيق (13 عمود بعد دمج الإضافي والحوافز)
-      const EXCEL_COL_WIDTHS = [
-        13, // A: التاريخ
-        10, // B: اليوم
-        10, // C: الحالة
-        11, // D: الحضور
-        11, // E: الانصراف
-        11, // F: عدد ساعات
-        13, // G: عدد س الوردية
-        13, // H: قيمة الوردية
-        13, // I: اضافي وحوافز
-        10, // J: التأخير
-        12, // K: انصراف مبكر
-        10, // L: سلف
-        10  // M: خصم
-      ];
+async function viewInvoice(id) {
+  try {
+    const result = await invoiceAPI("get", { id });
+    const invoice = result.data;
 
-      function fontStyle(size, bold = false, argb = 'FF000000') {
-        return { name: 'Arial', size, bold, color: { argb } };
-      }
+    const snapshot = JSON.parse(invoice.SnapshotJSON);
 
-      function thinBorder(argb = 'FF000000') {
-        const side = { style: 'thin', color: { argb } };
-        return { top: side, bottom: side, left: side, right: side };
-      }
+    $("invoiceDetails").innerHTML = `
+      <div class="detail-grid">
+        <div class="detail-item">
+          <span>الموظف</span>
+          ${escapeHTML(invoice.EmployeeName)}
+        </div>
 
-      function parseNumOrDash(txt) {
-        if (!txt) return '-';
-        const cleaned = txt.replace(/,/g, '').replace(/جنيه|ج\.م/g, '').trim();
-        if (cleaned === '-' || cleaned === '—' || cleaned === '') return '-';
-        const n = parseFloat(cleaned);
-        return isNaN(n) ? cleaned : n;
-      }
+        <div class="detail-item">
+          <span>كود الموظف</span>
+          ${escapeHTML(invoice.EmployeeCode)}
+        </div>
 
-      exportExcelBtn.addEventListener('click', async () => {
-        if (typeof ExcelJS === 'undefined') {
-          alert('مكتبة ExcelJS غير محملة');
-          return;
-        }
+        <div class="detail-item">
+          <span>بداية الفترة</span>
+          ${formatDate(invoice.PeriodStart)}
+        </div>
 
-        const empName = document.getElementById('invoiceEmployee')?.textContent.trim() || '—';
-        const startDate = document.getElementById('displayStartDate')?.textContent.trim() || '—';
-        const endDate = document.getElementById('displayEndDate')?.textContent.trim() || '—';
+        <div class="detail-item">
+          <span>نهاية الفترة</span>
+          ${formatDate(invoice.PeriodEnd)}
+        </div>
 
-        const attDays = parseNumOrDash(document.getElementById('attendanceDays')?.textContent);
-        const absDays = parseNumOrDash(document.getElementById('absentDays')?.textContent);
-        const hourlyRate = parseNumOrDash(document.getElementById('hourlyRate')?.textContent);
-        const totalEnt = parseNumOrDash(document.getElementById('totalEntitlements')?.textContent);
-        const totalDed = parseNumOrDash(document.getElementById('totalDeductions')?.textContent);
-        const netSalary = parseNumOrDash(document.getElementById('netSalary')?.textContent);
+        <div class="detail-item">
+          <span>أيام الحضور</span>
+          ${num(invoice.AttendanceDays)}
+        </div>
 
-        const wb = new ExcelJS.Workbook();
-        const ws = wb.addWorksheet('كشف حساب', {
-          views: [{ rightToLeft: true }],
-          pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
-        });
+        <div class="detail-item">
+          <span>أيام الغياب</span>
+          ${num(invoice.AbsentDays)}
+        </div>
 
-        EXCEL_COL_WIDTHS.forEach((w, idx) => {
-          ws.getColumn(idx + 1).width = w;
-        });
+        <div class="detail-item">
+          <span>إجمالي الاستحقاقات</span>
+          ${money(invoice.TotalEntitlements)} جنيه
+        </div>
 
-        // الصف 1: التواريخ في المنتصف
-        ws.getRow(1).height = 22;
-        ws.mergeCells('D1:E1');
-        ws.getCell('D1').value = 'من تاريخ :';
-        ws.getCell('D1').font = fontStyle(11, true);
-        ws.getCell('D1').alignment = { horizontal: 'center', vertical: 'middle' };
+        <div class="detail-item">
+          <span>إجمالي الخصومات</span>
+          ${money(invoice.TotalDeductions)} جنيه
+        </div>
 
-        ws.mergeCells('F1:G1');
-        ws.getCell('F1').value = startDate;
-        ws.getCell('F1').font = fontStyle(11, false);
-        ws.getCell('F1').alignment = { horizontal: 'center', vertical: 'middle' };
+        <div class="detail-item">
+          <span>صافي الراتب</span>
+          ${money(invoice.NetSalary)} جنيه
+        </div>
 
-        ws.mergeCells('H1:I1');
-        ws.getCell('H1').value = 'الى تاريخ :';
-        ws.getCell('H1').font = fontStyle(11, true);
-        ws.getCell('H1').alignment = { horizontal: 'center', vertical: 'middle' };
+        <div class="detail-item">
+          <span>عدد أيام الكشف</span>
+          ${(snapshot.rows || []).length}
+        </div>
 
-        ws.mergeCells('J1:K1');
-        ws.getCell('J1').value = endDate;
-        ws.getCell('J1').font = fontStyle(11, false);
-        ws.getCell('J1').alignment = { horizontal: 'center', vertical: 'middle' };
+        <div class="detail-item">
+          <span>قيمة ساعة الموظف وقت إنشاء الكشف</span>
+          ${money(snapshot.hourlyRate)} جنيه
+        </div>
+      </div>
+    `;
 
-        // الصف 2: اسم الموظف يمين
-        ws.getRow(2).height = 26;
-        ws.mergeCells('A2:B2');
-        ws.getCell('A2').value = 'الموظف :';
-        ws.getCell('A2').font = fontStyle(14, true);
-        ws.getCell('A2').alignment = { horizontal: 'right', vertical: 'middle' };
+    $("invoiceModal").classList.remove("hidden");
 
-        ws.mergeCells('C2:G2');
-        ws.getCell('C2').value = empName;
-        ws.getCell('C2').font = fontStyle(14, true);
-        ws.getCell('C2').alignment = { horizontal: 'right', vertical: 'middle' };
+  } catch (error) {
+    alert(error.message);
+  }
+}
 
-        // الصف 3: رأس الجدول (13 عمود)
-        const headers = [
-          'التاريخ', 'اليوم', 'الحالة', 'الحضور', 'الانصراف',
-          'عدد ساعات', 'عدد س الوردية', 'قيمة الوردية', 'اضافي وحوافز',
-          'التأخير', 'انصراف مبكر', 'سلف', 'خصم'
-        ];
-        const headerRow = ws.getRow(3);
-        headerRow.height = 24;
-        headers.forEach((hText, colIdx) => {
-          const cell = headerRow.getCell(colIdx + 1);
-          cell.value = hText;
-          cell.font = fontStyle(10, true);
-          cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-          cell.border = thinBorder();
-          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE9E9E9' } };
-        });
+/* =========================================
+   EVENTS
+========================================= */
 
-        // صفوف البيانات
-        let rowNum = 4;
-        document.querySelectorAll('#shiftsTable tr').forEach(tr => {
-          const cells = Array.from(tr.children);
-          if (cells.length === 13) {
-            const excelRow = ws.getRow(rowNum);
-            excelRow.height = 20;
-            cells.forEach((td, colIdx) => {
-              const raw = td.textContent.trim();
-              const isTextCol = colIdx <= 4;
-              const val = isTextCol ? (raw || '-') : parseNumOrDash(raw);
-              const c = excelRow.getCell(colIdx + 1);
-              c.value = val;
-              c.font = fontStyle(10, false);
-              c.alignment = { horizontal: 'center', vertical: 'middle' };
-              c.border = thinBorder();
-              if (typeof val === 'number' && colIdx >= 5) {
-                c.numFmt = '0.00';
-              }
-            });
-            rowNum++;
-          }
-        });
+function setupEvents() {
+  $("generateBtn")?.addEventListener("click", generateInvoice);
 
-        // صف الإجماليات
-        const footCells = Array.from(document.querySelectorAll('#invoiceTotals tr:first-child td, #invoiceTotals tr:first-child th'));
-        if (footCells.length === 13) {
-          const footRow = ws.getRow(rowNum);
-          footRow.height = 22;
-          footCells.forEach((td, colIdx) => {
-            const raw = td.textContent.trim();
-            const val = colIdx <= 4 ? (raw || '') : parseNumOrDash(raw);
-            const c = footRow.getCell(colIdx + 1);
-            c.value = val;
-            c.font = fontStyle(10, true);
-            c.alignment = { horizontal: 'center', vertical: 'middle' };
-            c.border = thinBorder();
-            if (typeof val === 'number' && colIdx >= 5) {
-              c.numFmt = '0.00';
-            }
-          });
-          rowNum++;
-        }
+  $("registerBtn")?.addEventListener("click", registerInvoice);
 
-        // الملخص السفلي (3 أعمدة)
-        ws.getRow(rowNum).height = 8;
-        const sRow1 = rowNum + 1;
-        const sRow2 = rowNum + 2;
-        const sRow3 = rowNum + 3;
+  $("printBtn")?.addEventListener("click", printInvoice);
 
-        ws.getRow(sRow1).height = 22;
-        ws.getRow(sRow2).height = 22;
-        ws.getRow(sRow3).height = 25;
+  $("archiveBtn")?.addEventListener("click", loadArchive);
 
-        // اليمين: الحضور والغياب
-        ws.mergeCells(`A${sRow1}:B${sRow1}`);
-        ws.getCell(`A${sRow1}`).value = 'عدد ايام الحضور:';
-        ws.getCell(`A${sRow1}`).font = fontStyle(11, true);
-        ws.getCell(`A${sRow1}`).alignment = { horizontal: 'right', vertical: 'middle' };
-        ws.getCell(`C${sRow1}`).value = attDays;
-        ws.getCell(`C${sRow1}`).font = fontStyle(11, true);
-        ws.getCell(`C${sRow1}`).alignment = { horizontal: 'center', vertical: 'middle' };
+  $("refreshBtn")?.addEventListener("click", async () => {
+    try {
+      await loadEmployees();
+      await loadArchive();
+      showMessage("تم تحديث البيانات.");
+    } catch (error) {
+      showMessage(error.message, "error");
+    }
+  });
 
-        ws.mergeCells(`A${sRow2}:B${sRow2}`);
-        ws.getCell(`A${sRow2}`).value = 'عدد ايام الغياب:';
-        ws.getCell(`A${sRow2}`).font = fontStyle(11, true);
-        ws.getCell(`A${sRow2}`).alignment = { horizontal: 'right', vertical: 'middle' };
-        ws.getCell(`C${sRow2}`).value = absDays;
-        ws.getCell(`C${sRow2}`).font = fontStyle(11, true);
-        ws.getCell(`C${sRow2}`).alignment = { horizontal: 'center', vertical: 'middle' };
+  $("closeModalBtn")?.addEventListener("click", () => {
+    $("invoiceModal")?.classList.add("hidden");
+  });
 
-        // الوسط: قيمة ساعة الموظف
-        ws.mergeCells(`E${sRow1}:G${sRow1}`);
-        ws.getCell(`E${sRow1}`).value = 'قيمة ساعة الموظف :';
-        ws.getCell(`E${sRow1}`).font = fontStyle(11, true);
-        ws.getCell(`E${sRow1}`).alignment = { horizontal: 'right', vertical: 'middle' };
-        ws.getCell(`H${sRow1}`).value = hourlyRate;
-        ws.getCell(`H${sRow1}`).font = fontStyle(11, true);
-        ws.getCell(`H${sRow1}`).alignment = { horizontal: 'center', vertical: 'middle' };
-        if (typeof hourlyRate === 'number') ws.getCell(`H${sRow1}`).numFmt = '#,##0.00';
+  $("invoiceModal")?.addEventListener("click", event => {
+    if (event.target === $("invoiceModal")) {
+      $("invoiceModal")?.classList.add("hidden");
+    }
+  });
+}
 
-        // اليسار: الاستحقاقات والاستقطاعات والصافي
-        ws.mergeCells(`J${sRow1}:K${sRow1}`);
-        ws.getCell(`J${sRow1}`).value = 'اجمالي الاستحقاقات :';
-        ws.getCell(`J${sRow1}`).font = fontStyle(12, true);
-        ws.getCell(`J${sRow1}`).alignment = { horizontal: 'right', vertical: 'middle' };
-        ws.mergeCells(`L${sRow1}:M${sRow1}`);
-        ws.getCell(`L${sRow1}`).value = totalEnt;
-        ws.getCell(`L${sRow1}`).font = fontStyle(12, true);
-        ws.getCell(`L${sRow1}`).alignment = { horizontal: 'center', vertical: 'middle' };
-        if (typeof totalEnt === 'number') ws.getCell(`L${sRow1}`).numFmt = '#,##0.00';
+/* =========================================
+   INITIALIZATION
+========================================= */
 
-        ws.mergeCells(`J${sRow2}:K${sRow2}`);
-        ws.getCell(`J${sRow2}`).value = 'اجمالي الاستقطاعات :';
-        ws.getCell(`J${sRow2}`).font = fontStyle(12, true);
-        ws.getCell(`J${sRow2}`).alignment = { horizontal: 'right', vertical: 'middle' };
-        ws.mergeCells(`L${sRow2}:M${sRow2}`);
-        ws.getCell(`L${sRow2}`).value = totalDed;
-        ws.getCell(`L${sRow2}`).font = fontStyle(12, true);
-        ws.getCell(`L${sRow2}`).alignment = { horizontal: 'center', vertical: 'middle' };
-        if (typeof totalDed === 'number') ws.getCell(`L${sRow2}`).numFmt = '#,##0.00';
+async function initializeInvoicePage() {
+  setupEvents();
 
-        ws.mergeCells(`J${sRow3}:K${sRow3}`);
-        ws.getCell(`J${sRow3}`).value = 'الصـــــــــــــافى :';
-        ws.getCell(`J${sRow3}`).font = fontStyle(13, true);
-        ws.getCell(`J${sRow3}`).alignment = { horizontal: 'right', vertical: 'middle' };
-        ws.mergeCells(`L${sRow3}:M${sRow3}`);
-        ws.getCell(`L${sRow3}`).value = netSalary;
-        ws.getCell(`L${sRow3}`).font = fontStyle(13, true);
-        ws.getCell(`L${sRow3}`).alignment = { horizontal: 'center', vertical: 'middle' };
-        ws.getCell(`J${sRow3}`).border = { top: { style: 'medium', color: { argb: 'FF000000' } } };
-        ws.getCell(`K${sRow3}`).border = { top: { style: 'medium', color: { argb: 'FF000000' } } };
-        ws.getCell(`L${sRow3}`).border = { top: { style: 'medium', color: { argb: 'FF000000' } } };
-        ws.getCell(`M${sRow3}`).border = { top: { style: 'medium', color: { argb: 'FF000000' } } };
-        if (typeof netSalary === 'number') ws.getCell(`L${sRow3}`).numFmt = '#,##0.00';
+  try {
+    await loadEmployees();
+  } catch (error) {
+    console.error("Employees Error:", error);
 
-        const buffer = await wb.xlsx.writeBuffer();
-        const blob = new Blob([buffer], {
-          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        const safeName = empName.replace(/[\\/:*?"<>|]/g, '_');
-        a.href = url;
-        a.download = `${safeName}.xlsx`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      });
-    })();
-  </script>
+    const select = $("employeeSelect");
+    if (select) {
+      select.innerHTML = '<option value="">تعذر تحميل الموظفين</option>';
+    }
 
-  <!-- Footer -->
-  <footer class="ts-footer no-print">
-    <div class="ts-footer-container">
-      <span>&copy; 2027 <strong>Techno Science</strong>. All rights reserved.</span>
-      <span>T.S Logger System</span>
-    </div>
-  </footer>
-</body>
-</html>
+    showMessage(
+      "تعذر تحميل الموظفين. تأكد من صلاحية قراءة Google Sheets.",
+      "error"
+    );
+  }
+
+  try {
+    await loadArchive();
+  } catch (error) {
+    console.error("Archive Error:", error);
+  }
+}
+
+document.addEventListener(
+  "DOMContentLoaded",
+  initializeInvoicePage
+);
