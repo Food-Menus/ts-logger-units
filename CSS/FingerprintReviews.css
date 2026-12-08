@@ -667,3 +667,233 @@ tbody tr.changed:hover {
     text-align: center;
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ================= Small Phones (<= 480px) ================= */
+@media (max-width: 480px) {
+  html,
+  body {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+
+  .container,
+  .app-container {
+    width: 95%;
+    margin: 14px auto;
+  }
+
+  /* تصغير الناف بار ليتناسب مع الشاشات الضيقة */
+  .ts-nav-container {
+    width: 95%;
+    padding: 10px 0;
+    gap: 8px;
+  }
+
+  .ts-brand {
+    font-size: 18px;
+    gap: 8px;
+  }
+
+  .ts-brand-badge {
+    font-size: 12px;
+    padding: 3px 8px;
+  }
+
+  .ts-nav-links {
+    gap: 6px;
+    padding-bottom: 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .ts-nav-links a {
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+
+  /* الهيدر والبانلات والأزرار */
+  .page-header,
+  .app-header,
+  .header {
+    padding: 14px;
+    margin-bottom: 16px;
+    gap: 10px;
+  }
+
+  .page-header h1,
+  .app-header h1,
+  .header h1,
+  .page-header h1 {
+    font-size: 19px;
+  }
+
+  .panel {
+    padding: 14px;
+    margin-bottom: 14px;
+    border-radius: 6px;
+  }
+
+  .btn,
+  .primary-btn,
+  .secondary-btn,
+  .button {
+    width: 100%;
+    min-height: 40px;
+    padding: 9px 14px;
+    font-size: 13px;
+  }
+
+  /* الفوتر */
+  .ts-footer {
+    margin-top: 28px;
+    padding: 14px 0;
+  }
+
+  .ts-footer-container {
+    width: 95%;
+    font-size: 11.5px;
+    gap: 6px;
+  }
+}
+
+/* ================= Ultra Small Screens (<= 360px) ================= */
+@media (max-width: 360px) {
+  .ts-brand {
+    font-size: 16px;
+  }
+
+  .page-header h1,
+  .app-header h1,
+  .header h1 {
+    font-size: 17px;
+  }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@media (max-width: 480px) {
+  .stat-card {
+    padding: 12px;
+  }
+
+  .stat-card span {
+    font-size: 11.5px;
+  }
+
+  .stat-card strong {
+    font-size: 19px;
+  }
+
+  .filter-btn {
+    flex: 1 1 calc(50% - 4px);
+    text-align: center;
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+
+  .table-footer,
+  .app-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+}
