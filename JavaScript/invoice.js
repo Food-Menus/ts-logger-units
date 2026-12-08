@@ -651,14 +651,15 @@ function renderInvoice(invoice) {
 }
 
 function renderTotalsRow(totals) {
+  const combinedExtraIncentives = num(totals.extra) + num(totals.incentives);
+
   $("invoiceTotals").innerHTML = `
     <tr>
       <td colspan="5">الإجمالي</td>
       <td>${money(totals.actualHours)}</td>
       <td>${money(totals.plannedHours)}</td>
       <td>${money(totals.plannedAmount)}</td>
-      <td>${money(totals.extra)}</td>
-      <td>${money(totals.incentives)}</td>
+      <td>${money(combinedExtraIncentives)}</td>
       <td>${money(totals.lateDeduction)}</td>
       <td>${money(totals.earlyDeduction)}</td>
       <td>${money(totals.advances)}</td>
@@ -1043,3 +1044,36 @@ document.addEventListener(
   "DOMContentLoaded",
   initializeInvoicePage
 );
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

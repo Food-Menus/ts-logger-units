@@ -272,68 +272,81 @@
       }
 
       // معالجة الجدول: تجاهل الغياب + دمج الإضافي (index 8) والحوافز (index 9) + تنسيق الأصفار
-      function formatSlipTable() {
-        const ignoreAbsence = ignoreAbsenceCheck ? ignoreAbsenceCheck.checked : true;
-        const rows = document.querySelectorAll('#shiftsTable tr, #invoiceTotals tr');
+function formatSlipTable() {
+  const ignoreAbsence = ignoreAbsenceCheck ? ignoreAbsenceCheck.checked : true;
+  const shiftRows = document.querySelectorAll('#shiftsTable tr');
+  const totalRows = document.querySelectorAll('#invoiceTotals tr');
 
-        rows.forEach(tr => {
-          const cells = tr.children;
+  shiftRows.forEach(tr => {
+    const cells = tr.children;
 
-          // تجاهل وحذف صفوف الغياب من الجدول
-          if (ignoreAbsence && tr.parentElement.id === 'shiftsTable' && cells.length >= 3) {
-            const statusText = cells[2].textContent.trim();
-            if (statusText.includes('غياب') || statusText === 'غائب') {
-              tr.remove();
-              return;
-            }
-          }
+    if (ignoreAbsence && cells.length >= 3) {
+      const statusText = cells[2].textContent.trim();
+      if (statusText.includes('غياب') || statusText === 'غائب') {
+        tr.remove();
+        return;
+      }
+    }
 
-          // دمج الإضافي (8) والحوافز (9) في خلية واحدة
-          if (cells.length === 14 && !tr.dataset.merged) {
-            const overtimeVal = parseNumeric(cells[8].textContent);
-            const bonusVal = parseNumeric(cells[9].textContent);
-            const combined = overtimeVal + bonusVal;
+    if (cells.length === 14 && !tr.dataset.merged) {
+      const overtimeVal = parseNumeric(cells[8].textContent);
+      const bonusVal = parseNumeric(cells[9].textContent);
+      const combined = overtimeVal + bonusVal;
 
-            cells[8].textContent = formatCellVal(combined);
-            cells[9].remove();
-            tr.dataset.merged = 'true';
-          }
+      cells[8].textContent = formatCellVal(combined);
+      cells[9].remove();
+      tr.dataset.merged = 'true';
+    }
 
-          // تحديث colspan للرسائل الفارغة إن وجدت
-          if (cells.length === 1 && cells[0].getAttribute('colspan') === '14') {
-            cells[0].setAttribute('colspan', '13');
-          }
+    if (cells.length === 1 && cells[0].getAttribute('colspan') === '14') {
+      cells[0].setAttribute('colspan', '13');
+    }
 
-          // تنسيق الأصفار إلى شرطة (-) في الأعمدة المالية (من العمود 7 إلى 12)
-          if (cells.length === 13) {
-            for (let i = 7; i < 13; i++) {
-              const txt = cells[i].textContent.trim();
-              if (txt === '0' || txt === '0.00' || txt === '0.00 جنيه' || txt === '0.00 ج.م') {
-                cells[i].textContent = '-';
-              } else if (txt.includes('جنيه') || txt.includes('ج.م')) {
-                cells[i].textContent = txt.replace(/جنيه|ج\.م/g, '').trim();
-              }
-            }
-          }
-        });
-
-        // تنسيق أرقام الملخص السفلي لإزالة كلمة "جنيه"
-        ['hourlyRate', 'totalEntitlements', 'totalDeductions', 'netSalary'].forEach(id => {
-          const el = document.getElementById(id);
-          if (el && (el.textContent.includes('جنيه') || el.textContent.includes('ج.م'))) {
-            el.textContent = el.textContent.replace(/جنيه|ج\.م/g, '').trim();
-          }
-        });
-
-        // تحويل الغياب إلى شرطة (-) عند تفعيل التجاهل أو عندما يكون 0
-        const absEl = document.getElementById('absentDays');
-        if (absEl) {
-          if (ignoreAbsence || absEl.textContent.trim() === '0' || absEl.textContent.trim() === 'غير متاح') {
-            absEl.textContent = '-';
-          }
+    if (cells.length === 13) {
+      for (let i = 7; i < 13; i++) {
+        const txt = cells[i].textContent.trim();
+        if (txt === '0' || txt === '0.00' || txt === '0.00 جنيه' || txt === '0.00 ج.م') {
+          cells[i].textContent = '-';
+        } else if (txt.includes('جنيه') || txt.includes('ج.م')) {
+          cells[i].textContent = txt.replace(/جنيه|ج\.م/g, '').trim();
         }
       }
+    }
+  });
 
+  totalRows.forEach(tr => {
+    const cells = tr.children;
+    if (cells.length === 1 && cells[0].getAttribute('colspan') === '14') {
+      cells[0].setAttribute('colspan', '13');
+    }
+
+    // في صف الإجمالي: الخلية 0 هي colspan="5"، والباقي يبدأ من index 1 (عدد ساعات)
+    if (cells.length === 9) {
+      for (let i = 3; i < cells.length; i++) {
+        const txt = cells[i].textContent.trim();
+        if (txt === '0' || txt === '0.00' || txt === '0.00 جنيه' || txt === '0.00 ج.م') {
+          cells[i].textContent = '-';
+        } else if (txt.includes('جنيه') || txt.includes('ج.م')) {
+          cells[i].textContent = txt.replace(/جنيه|ج\.م/g, '').trim();
+        }
+      }
+    }
+  });
+
+  ['hourlyRate', 'totalEntitlements', 'totalDeductions', 'netSalary'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el && (el.textContent.includes('جنيه') || el.textContent.includes('ج.م'))) {
+      el.textContent = el.textContent.replace(/جنيه|ج\.م/g, '').trim();
+    }
+  });
+
+  const absEl = document.getElementById('absentDays');
+  if (absEl) {
+    if (ignoreAbsence || absEl.textContent.trim() === '0' || absEl.textContent.trim() === 'غير متاح') {
+      absEl.textContent = '-';
+    }
+  }
+}
       const panelObserver = new MutationObserver(() => {
         panelObserver.disconnect();
         formatSlipTable();
@@ -625,3 +638,26 @@
   </footer>
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+formatSlipTable
