@@ -59,13 +59,23 @@
           </select>
         </div>
 
-        <div class="field" id="employeeField" hidden>
-          <label for="employeeSelect">الموظف</label>
+<div class="field" id="employeeField" hidden>
+    <label for="employeeSearch">الموظف</label>
 
-          <select id="employeeSelect" disabled>
-            <option value="">جاري تحميل الموظفين...</option>
-          </select>
-        </div>
+    <div class="employee-search-wrapper">
+        <input
+            type="search"
+            id="employeeSearch"
+            placeholder="ابحث بالاسم أو رقم الموظف..."
+            autocomplete="off"
+            disabled
+        >
+
+        <div id="employeeSuggestions" class="employee-suggestions" hidden></div>
+    </div>
+
+    <input type="hidden" id="employeeSelect">
+</div>
 
         <div class="field">
           <label for="startDate">من تاريخ</label>

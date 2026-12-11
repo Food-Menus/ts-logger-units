@@ -897,3 +897,67 @@ tbody tr.changed:hover {
     gap: 6px;
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+.employee-search-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+.employee-search-wrapper input {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.employee-suggestions {
+    position: absolute;
+    top: calc(100% + 5px);
+    right: 0;
+    left: 0;
+    max-height: 250px;
+    overflow-y: auto;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    z-index: 1000;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+}
+
+.employee-suggestion {
+    padding: 12px 14px;
+    cursor: pointer;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    color: #fff;
+}
+
+.employee-suggestion:last-child {
+    border-bottom: none;
+}
+
+.employee-suggestion:hover {
+    background: rgba(34, 211, 238, 0.12);
+}
+
+.employee-suggestion strong {
+    display: block;
+    margin-bottom: 4px;
+}
+
+.employee-suggestion small {
+    color: #94a3b8;
+}
+
+.employee-no-results {
+    padding: 14px;
+    color: #94a3b8;
+    text-align: center;
+}
