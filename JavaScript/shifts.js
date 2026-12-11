@@ -10,7 +10,10 @@ let lastCalculation = null;
 document.addEventListener("DOMContentLoaded", init);
 
 async function init() {
-  $("employee").addEventListener("change", onEmployeeChange);
+  $("employeeSearch").addEventListener("input", searchEmployees);
+  $("employeeSuggestions").addEventListener("click", selectEmployee);
+  document.addEventListener("click", hideEmployeeSuggestions);
+  $("doubleLateDeduction").addEventListener("change", invalidateCalculation);
   $("attendance").addEventListener("change", updatePunchInfo);
   $("departure").addEventListener("change", updatePunchInfo);
 
@@ -30,18 +33,82 @@ async function loadEmployees() {
     const result = await apiGet("employees");
     employees = getArray(result);
 
-    $("employee").innerHTML =
-      '<option value="">اختر الموظف</option>' +
-      employees.map(employee => `
-        <option value="${escapeHtml(getEmployeeCode(employee))}">
-          ${escapeHtml(getEmployeeName(employee))}
-        </option>
-      `).join("");
+    $("employeeSearch").disabled = false;
+    $("employeeSearch").placeholder = "ابحث بالاسم أو كود الموظف...";
+    $("employeeSearch").value = "";
+    $("employee").innerHTML = '<option value="">اختر الموظف</option>';
 
   } catch (error) {
     showMessage(error.message, "error");
-    $("employee").innerHTML =
-      '<option value="">تعذر تحميل الموظفين</option>';
+    $("employeeSearch").disabled = true;
+    $("employeeSearch").placeholder = "تعذر تحميل الموظفين";
+  }
+}
+
+function searchEmployees() {
+  const query = $("employeeSearch").value.trim().toLowerCase();
+
+  $("employee").value = "";
+  selectedEmployee = null;
+  $("hourlyRate").value = "";
+  resetPunches();
+  clearCalculation();
+
+  const suggestions = $("employeeSuggestions");
+
+  if (!query) {
+    suggestions.hidden = true;
+    return;
+  }
+
+  const matches = employees.filter(employee => {
+    const code = getEmployeeCode(employee).toLowerCase();
+    const name = String(getEmployeeName(employee)).toLowerCase();
+    return name.includes(query) || code.includes(query);
+  }).slice(0, 50);
+
+  if (!matches.length) {
+    suggestions.innerHTML =
+      '<div class="employee-no-results">لا توجد نتائج مطابقة.</div>';
+  } else {
+    suggestions.innerHTML = matches.map(employee => `
+      <div class="employee-suggestion"
+           data-code="${escapeHtml(getEmployeeCode(employee))}">
+        <strong>${escapeHtml(getEmployeeName(employee))}</strong>
+        <small>كود الموظف: ${escapeHtml(getEmployeeCode(employee))}</small>
+      </div>
+    `).join("");
+  }
+
+  suggestions.hidden = false;
+}
+
+async function selectEmployee(event) {
+  const item = event.target.closest(".employee-suggestion");
+  if (!item) return;
+
+  const code = item.dataset.code;
+  const employee = employees.find(item =>
+    getEmployeeCode(item) === code
+  );
+
+  if (!employee) return;
+
+  $("employee").innerHTML =
+    `<option value="${escapeHtml(code)}" selected>${escapeHtml(getEmployeeName(employee))}</option>`;
+  $("employeeSearch").value =
+    `${getEmployeeName(employee)} - ${code}`;
+  $("employeeSuggestions").hidden = true;
+
+  await onEmployeeChange();
+}
+
+function hideEmployeeSuggestions(event) {
+  if (
+    !$("employeeSearch").contains(event.target) &&
+    !$("employeeSuggestions").contains(event.target)
+  ) {
+    $("employeeSuggestions").hidden = true;
   }
 }
 
@@ -222,7 +289,6 @@ function makeValidDate(year, month, day) {
   return date;
 }
 
-
 function parsePunchTime(value) {
   if (value === null || value === undefined || value === "") {
     throw new Error("وقت البصمة غير موجود.");
@@ -322,7 +388,6 @@ function parsePunchTime(value) {
 
   throw new Error(`تعذر قراءة وقت البصمة: ${text}`);
 }
-
 
 function formatArabicDate(date) {
   return new Intl.DateTimeFormat("ar-EG", {
@@ -477,9 +542,10 @@ function calculateShift() {
       (actualEnd.getTime() - actualStart.getTime()) / 60000
     );
 
+    // حساب التأخير بالدقائق المكتملة فقط، مع تجاهل الثواني.
     const lateMinutes = Math.max(
       0,
-      Math.round((actualStart.getTime() - plannedStart.getTime()) / 60000)
+      Math.floor((actualStart.getTime() - plannedStart.getTime()) / 60000)
     );
 
     const earlyMinutes = Math.max(
@@ -487,8 +553,14 @@ function calculateShift() {
       Math.round((plannedEnd.getTime() - actualEnd.getTime()) / 60000)
     );
 
-    const lateDeduction = (rate / 60) * lateMinutes * 2;
-    const earlyDeduction = (rate / 60) * earlyMinutes * 2;
+    // مضاعفة خصم التأخير اختيارية من خلال Checkbox.
+    const lateMultiplier = $("doubleLateDeduction").checked ? 2 : 1;
+
+    const lateDeduction =
+      (rate / 60) * lateMinutes * lateMultiplier;
+
+    const earlyDeduction =
+      (rate / 60) * earlyMinutes * 2;
 
     const plannedAmount = hours * rate;
 
@@ -573,9 +645,9 @@ async function saveShift() {
       "success"
     );
 
-clearCalculation();
+    clearCalculation();
 
-await onEmployeeChange();
+    await onEmployeeChange();
 
   } catch (error) {
     showMessage(error.message, "error");

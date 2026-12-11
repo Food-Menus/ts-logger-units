@@ -30,8 +30,6 @@
 
   <main class="container">
 
-
-
     <div id="message" class="message hidden"></div>
 
     <section class="panel">
@@ -39,9 +37,19 @@
 
       <div class="form-grid">
         <div class="field">
-          <label for="employee">اسم الموظف</label>
-          <select id="employee">
-            <option value="">جاري تحميل الموظفين...</option>
+          <label for="employeeSearch">اسم الموظف</label>
+          <div class="employee-search-wrapper">
+            <input
+              id="employeeSearch"
+              type="search"
+              placeholder="جاري تحميل الموظفين..."
+              autocomplete="off"
+              disabled
+            >
+            <div id="employeeSuggestions" class="employee-suggestions" hidden></div>
+          </div>
+          <select id="employee" hidden>
+            <option value="">اختر الموظف</option>
           </select>
         </div>
 
@@ -160,6 +168,12 @@
 
       <div class="calculate-area">
         <p>بعد تحديد البصمات وموعد الوردية، اضغط لحساب التفاصيل.</p>
+
+        <label class="double-late-option">
+          <input id="doubleLateDeduction" type="checkbox">
+          <span>مضاعفة خصم التأخير (× 2)</span>
+        </label>
+
         <button id="calculateBtn" class="primary-btn" type="button">
           حساب الوردية
         </button>
@@ -178,7 +192,7 @@
           </div>
 
           <div class="summary-card">
-            <span>خصم التأخير × 2</span>
+            <span>خصم التأخير</span>
             <strong id="lateDeduction">—</strong>
           </div>
 
@@ -212,12 +226,14 @@
   </main>
 
   <script src="../JavaScript/shifts.js"></script>
+
   <!-- Footer -->
-<footer class="ts-footer no-print">
-  <div class="ts-footer-container">
-    <span>&copy; 2027 <strong>Techno Science</strong>. All rights reserved.</span>
-    <span>T.S Logger System</span>
-  </div>
-</footer>
+  <footer class="ts-footer no-print">
+    <div class="ts-footer-container">
+      <span>&copy; 2027 <strong>Techno Science</strong>. All rights reserved.</span>
+      <span>T.S Logger System</span>
+    </div>
+  </footer>
+
 </body>
 </html>
