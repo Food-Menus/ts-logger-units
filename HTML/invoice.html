@@ -33,12 +33,25 @@
       <h2>إعداد كشف الحساب</h2>
 
       <div class="filters">
-        <div class="field">
-          <label for="employeeSelect">الموظف</label>
-          <select id="employeeSelect">
-            <option value="">جاري تحميل الموظفين...</option>
-          </select>
-        </div>
+<div class="field employee-search-field">
+  <label for="employeeSearch">الموظف</label>
+
+  <div class="employee-search-wrapper">
+    <input
+      type="text"
+      id="employeeSearch"
+      placeholder="ابحث باسم الموظف أو الكود..."
+      autocomplete="off"
+    >
+
+    <input type="hidden" id="employeeSelect">
+
+    <div
+      id="employeeSuggestions"
+      class="employee-suggestions hidden"
+    ></div>
+  </div>
+</div>
 
         <div class="field">
           <label for="startDate">من تاريخ</label>
@@ -217,7 +230,191 @@
       <div id="invoiceDetails"></div>
     </div>
   </div>
+<!-- التقرير الشامل لجميع الموظفين -->
+<section class="panel all-employees-report-panel no-print" id="allEmployeesReportPanel">
 
+  <div class="section-heading">
+    <div>
+      <h2>التقرير الشامل للموظفين</h2>
+      <p>تقرير إجمالي لجميع الموظفين خلال فترة زمنية محددة.</p>
+    </div>
+
+    <span class="report-badge">تقرير شامل</span>
+  </div>
+
+  <!-- فلاتر التقرير -->
+  <div class="report-filters">
+
+    <div class="field">
+      <label for="allReportStartDate">من تاريخ</label>
+      <input type="date" id="allReportStartDate">
+    </div>
+
+    <div class="field">
+      <label for="allReportEndDate">إلى تاريخ</label>
+      <input type="date" id="allReportEndDate">
+    </div>
+
+    <button
+      class="btn btn-primary"
+      id="generateAllReportBtn"
+    >
+      إنشاء التقرير الشامل
+    </button>
+
+    <button
+      class="btn btn-outline"
+      id="exportAllReportBtn"
+      disabled
+    >
+      تصدير Excel
+    </button>
+
+  </div>
+
+  <div id="allReportMessage" class="message hidden"></div>
+
+  <!-- ملخص النظام -->
+  <div id="allReportSummary" class="all-report-summary hidden">
+
+    <div class="report-summary-heading">
+      <h3>ملخص جميع الموظفين</h3>
+      <span id="allReportPeriod">—</span>
+    </div>
+
+    <div class="report-stats-grid">
+
+      <div class="report-stat-card">
+        <span>عدد الموظفين</span>
+        <strong id="reportEmployeeCount">0</strong>
+      </div>
+
+      <div class="report-stat-card">
+        <span>إجمالي أيام الحضور</span>
+        <strong id="reportAttendanceDays">0</strong>
+      </div>
+
+      <div class="report-stat-card">
+        <span>إجمالي أيام الغياب</span>
+        <strong id="reportAbsentDays">0</strong>
+      </div>
+
+      <div class="report-stat-card">
+        <span>إجمالي ساعات العمل</span>
+        <strong id="reportActualHours">0.00</strong>
+      </div>
+
+      <div class="report-stat-card">
+        <span>إجمالي ساعات الورديات</span>
+        <strong id="reportPlannedHours">0.00</strong>
+      </div>
+
+      <div class="report-stat-card">
+        <span>قيمة الورديات</span>
+        <strong id="reportPlannedAmount">0.00</strong>
+      </div>
+
+      <div class="report-stat-card">
+        <span>الإضافي والحوافز</span>
+        <strong id="reportExtra">0.00</strong>
+      </div>
+
+      <div class="report-stat-card">
+        <span>خصومات التأخير</span>
+        <strong id="reportLateDeduction">0.00</strong>
+      </div>
+
+      <div class="report-stat-card">
+        <span>خصومات الانصراف المبكر</span>
+        <strong id="reportEarlyDeduction">0.00</strong>
+      </div>
+
+      <div class="report-stat-card">
+        <span>إجمالي السلف</span>
+        <strong id="reportAdvances">0.00</strong>
+      </div>
+
+      <div class="report-stat-card">
+        <span>إجمالي الخصومات</span>
+        <strong id="reportGeneralDiscount">0.00</strong>
+      </div>
+
+      <div class="report-stat-card">
+        <span>إجمالي الاستحقاقات</span>
+        <strong id="reportEntitlements">0.00</strong>
+      </div>
+
+      <div class="report-stat-card">
+        <span>إجمالي الاستقطاعات</span>
+        <strong id="reportDeductions">0.00</strong>
+      </div>
+
+      <div class="report-stat-card report-net-card">
+        <span>صافي مستحقات جميع الموظفين</span>
+        <strong id="reportNetSalary">0.00</strong>
+      </div>
+
+    </div>
+
+    <!-- جدول الموظفين -->
+    <div class="report-table-section">
+
+      <div class="report-table-heading">
+        <h3>ملخص حسابات الموظفين</h3>
+        <span id="reportEmployeesCount">0 موظف</span>
+      </div>
+
+      <div class="table-wrapper">
+
+        <table class="archive-table report-employees-table">
+
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>كود الموظف</th>
+              <th>اسم الموظف</th>
+              <th>الحضور</th>
+              <th>الغياب</th>
+              <th>ساعات العمل</th>
+              <th>قيمة الورديات</th>
+              <th>الإضافي والحوافز</th>
+              <th>التأخير</th>
+              <th>الانصراف المبكر</th>
+              <th>السلف</th>
+              <th>الخصومات</th>
+              <th>الاستحقاقات</th>
+              <th>الاستقطاعات</th>
+              <th>الصافي</th>
+              <th>التفاصيل</th>
+            </tr>
+          </thead>
+
+          <tbody id="allReportEmployeesTable">
+            <tr>
+              <td colspan="16" class="empty">
+                حدد الفترة واضغط إنشاء التقرير الشامل.
+              </td>
+            </tr>
+          </tbody>
+
+          <tfoot id="allReportEmployeesTotals">
+          </tfoot>
+
+        </table>
+
+      </div>
+
+    </div>
+
+    <!-- تفاصيل كل موظف -->
+    <div
+      id="allReportEmployeeDetails"
+      class="all-report-employee-details"
+    ></div>
+
+  </div>
+
+</section>
   <!-- مكتبات التصدير -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
@@ -659,6 +856,4 @@ function formatSlipTable() {
 
 
 
-
-
-formatSlipTable
+class="field
