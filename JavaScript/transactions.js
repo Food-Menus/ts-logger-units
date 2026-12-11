@@ -1,3 +1,4 @@
+
 const API_URL = "https://script.google.com/macros/s/AKfycbzEnBOD4FlLb8KR3aEHnO3nIcIqlrB2WNQgE1MFO-BK5nkqa9njT-4n61NVyH1yoSoD/exec";
 
 const $ = id => document.getElementById(id);
@@ -5,6 +6,7 @@ const $ = id => document.getElementById(id);
 let shifts = [];
 let transactions = [];
 let selectedShift = null;
+let visibleEmployees = [];
 
 document.addEventListener("DOMContentLoaded", init);
 
@@ -12,7 +14,10 @@ async function init() {
   $("shiftDate").value = new Date().toISOString().slice(0, 10);
 
   $("shiftDate").addEventListener("change", loadShifts);
+  $("employeeSearch").addEventListener("input", searchEmployees);
+  $("employeeSuggestions").addEventListener("click", selectEmployee);
   $("shiftSelect").addEventListener("change", onShiftChange);
+
   $("transactionType").addEventListener("change", onTypeChange);
   $("unit").addEventListener("change", updatePreview);
   $("value").addEventListener("input", updatePreview);
@@ -20,41 +25,218 @@ async function init() {
   $("cancelEditBtn").addEventListener("click", resetForm);
   $("refreshBtn").addEventListener("click", loadTransactions);
 
+  document.addEventListener("click", event => {
+    if (
+      !event.target.closest("#employeeSearch") &&
+      !event.target.closest("#employeeSuggestions")
+    ) {
+      $("employeeSuggestions").classList.add("hidden");
+    }
+  });
+
   onTypeChange();
   await loadShifts();
 }
+
+// ========================================
+// LOAD SHIFTS
+// ========================================
 
 async function loadShifts() {
   const date = $("shiftDate").value;
   if (!date) return;
 
-  $("shiftSelect").innerHTML = '<option value="">جاري تحميل الورديات...</option>';
+  shifts = [];
+  visibleEmployees = [];
+
+  $("employeeSearch").value = "";
+  $("employeeSearch").disabled = true;
+
+  $("employeeSuggestions").innerHTML = "";
+  $("employeeSuggestions").classList.add("hidden");
+
+  $("shiftSelect").disabled = true;
+  $("shiftSelect").innerHTML =
+    '<option value="">جاري تحميل الورديات...</option>';
+
+  clearShift();
 
   try {
     const result = await apiGet("shifts", { date });
     shifts = getArray(result);
 
-    $("shiftSelect").innerHTML = '<option value="">اختر الوردية</option>' +
-      shifts.map(s => {
-        const id = getShiftId(s);
-        const employee = s.EmployeeName ?? s.employeeName ?? "موظف";
-        const start = `${s.PlannedStartDate ?? s.plannedStartDate ?? ""} ${s.PlannedStartTime ?? s.plannedStartTime ?? ""}`;
-        return `<option value="${escapeHtml(id)}">${escapeHtml(employee)} - ${escapeHtml(start)}</option>`;
-      }).join("");
+    $("employeeSearch").disabled = false;
 
     if (!shifts.length) {
-      $("shiftSelect").innerHTML = '<option value="">لا توجد ورديات في هذا التاريخ</option>';
-      clearShift();
+      $("shiftSelect").innerHTML =
+        '<option value="">لا توجد ورديات في هذا التاريخ</option>';
+
+      showMessage("لا توجد ورديات في التاريخ المحدد.", "error");
+      return;
     }
+
+    $("shiftSelect").innerHTML =
+      '<option value="">اختر الموظف أولًا</option>';
+
   } catch (error) {
     showMessage(error.message, "error");
-    $("shiftSelect").innerHTML = '<option value="">تعذر تحميل الورديات</option>';
+
+    $("employeeSearch").disabled = true;
+    $("shiftSelect").innerHTML =
+      '<option value="">تعذر تحميل الورديات</option>';
   }
 }
 
+// ========================================
+// EMPLOYEE SEARCH
+// ========================================
+
+function getEmployeeName(shift) {
+  return shift.EmployeeName ?? shift.employeeName ?? "موظف";
+}
+
+function getEmployeeCode(shift) {
+  return shift.EmployeeCode ?? shift.employeeCode ?? "";
+}
+
+function getEmployeeKey(shift) {
+  const code = String(getEmployeeCode(shift)).trim();
+
+  if (code) {
+    return `CODE:${code.toLowerCase()}`;
+  }
+
+  return `NAME:${String(getEmployeeName(shift)).trim().toLowerCase()}`;
+}
+
+function getEmployees() {
+  const employees = new Map();
+
+  shifts.forEach(shift => {
+    const key = getEmployeeKey(shift);
+
+    if (!employees.has(key)) {
+      employees.set(key, {
+        key,
+        name: getEmployeeName(shift),
+        code: getEmployeeCode(shift),
+        shifts: []
+      });
+    }
+
+    employees.get(key).shifts.push(shift);
+  });
+
+  return Array.from(employees.values());
+}
+
+function searchEmployees() {
+  const query = $("employeeSearch").value.trim().toLowerCase();
+
+  selectedShift = null;
+  transactions = [];
+
+  $("shiftSelect").disabled = true;
+  $("shiftSelect").innerHTML =
+    '<option value="">اختر الموظف أولًا</option>';
+
+  clearShift();
+
+  if (!query) {
+    $("employeeSuggestions").innerHTML = "";
+    $("employeeSuggestions").classList.add("hidden");
+    return;
+  }
+
+  visibleEmployees = getEmployees().filter(employee => {
+    const name = String(employee.name).toLowerCase();
+    const code = String(employee.code).toLowerCase();
+
+    return name.includes(query) || code.includes(query);
+  });
+
+  renderEmployeeSuggestions();
+}
+
+function renderEmployeeSuggestions() {
+  const box = $("employeeSuggestions");
+
+  if (!visibleEmployees.length) {
+    box.innerHTML =
+      '<div class="suggestion-empty">لا يوجد موظف مطابق للبحث.</div>';
+
+    box.classList.remove("hidden");
+    return;
+  }
+
+  box.innerHTML = visibleEmployees.map((employee, index) => `
+    <button
+      type="button"
+      class="employee-suggestion"
+      data-employee-index="${index}"
+    >
+      <span class="employee-suggestion-name">
+        ${escapeHtml(employee.name)}
+      </span>
+
+      <span class="employee-suggestion-details">
+        ${employee.code ? `الكود: ${escapeHtml(employee.code)} | ` : ""}
+        ${employee.shifts.length} وردية
+      </span>
+    </button>
+  `).join("");
+
+  box.classList.remove("hidden");
+}
+
+function selectEmployee(event) {
+  const button = event.target.closest("[data-employee-index]");
+  if (!button) return;
+
+  const index = Number(button.dataset.employeeIndex);
+  const employee = visibleEmployees[index];
+
+  if (!employee) return;
+
+  $("employeeSearch").value = employee.name;
+
+  $("employeeSuggestions").classList.add("hidden");
+  $("employeeSuggestions").innerHTML = "";
+
+  selectedShift = null;
+  transactions = [];
+
+  $("shiftSelect").innerHTML =
+    '<option value="">اختر الوردية</option>' +
+    employee.shifts.map(shift => {
+      const id = getShiftId(shift);
+
+      const start = `${shift.PlannedStartDate ?? shift.plannedStartDate ?? ""} ${
+        shift.PlannedStartTime ?? shift.plannedStartTime ?? ""
+      }`;
+
+      return `
+        <option value="${escapeHtml(id)}">
+          ${escapeHtml(start)}
+        </option>
+      `;
+    }).join("");
+
+  $("shiftSelect").disabled = false;
+
+  clearShift();
+}
+
+// ========================================
+// SHIFT SELECTION
+// ========================================
+
 async function onShiftChange() {
   const id = $("shiftSelect").value;
-  selectedShift = shifts.find(s => String(getShiftId(s)) === String(id));
+
+  selectedShift = shifts.find(
+    shift => String(getShiftId(shift)) === String(id)
+  );
 
   if (!selectedShift) {
     clearShift();
@@ -63,8 +245,13 @@ async function onShiftChange() {
 
   renderShiftInfo();
   renderFinancialSummary();
+
   await loadTransactions();
 }
+
+// ========================================
+// TRANSACTIONS
+// ========================================
 
 async function loadTransactions() {
   if (!selectedShift) return;
@@ -75,8 +262,10 @@ async function loadTransactions() {
     });
 
     transactions = getArray(result);
+
     renderTransactions();
     renderFinancialSummary();
+
   } catch (error) {
     showMessage(error.message, "error");
   }
@@ -103,7 +292,12 @@ function updatePreview() {
   const value = Number($("value").value);
   const type = $("transactionType").value;
   const unit = $("unit").value;
-  const rate = Number(selectedShift?.HourlyRate ?? selectedShift?.hourlyRate ?? 0);
+
+  const rate = Number(
+    selectedShift?.HourlyRate ??
+    selectedShift?.hourlyRate ??
+    0
+  );
 
   if (!Number.isFinite(value) || value <= 0) {
     $("amountPreview").textContent = "قيمة المعاملة: —";
@@ -117,7 +311,8 @@ function updatePreview() {
     if (unit === "HOUR") amount = value * rate;
   }
 
-  $("amountPreview").textContent = `قيمة المعاملة: ${money(amount)}`;
+  $("amountPreview").textContent =
+    `قيمة المعاملة: ${money(amount)}`;
 }
 
 async function saveTransaction() {
@@ -159,13 +354,19 @@ async function saveTransaction() {
 
   try {
     const result = await apiPost(payload);
-    if (!result.success) throw new Error(result.message || "تعذر حفظ المعاملة.");
+
+    if (!result.success) {
+      throw new Error(result.message || "تعذر حفظ المعاملة.");
+    }
 
     showMessage(result.message || "تم حفظ المعاملة.", "success");
+
     resetForm();
     await loadTransactions();
+
   } catch (error) {
     showMessage(error.message, "error");
+
   } finally {
     $("saveTransactionBtn").disabled = false;
     $("saveTransactionBtn").textContent = "حفظ المعاملة";
@@ -176,7 +377,8 @@ function renderTransactions() {
   const body = $("transactionsBody");
 
   if (!transactions.length) {
-    body.innerHTML = '<tr><td colspan="6" class="empty">لا توجد معاملات مسجلة لهذه الوردية.</td></tr>';
+    body.innerHTML =
+      '<tr><td colspan="6" class="empty">لا توجد معاملات مسجلة لهذه الوردية.</td></tr>';
     return;
   }
 
@@ -204,20 +406,29 @@ function renderTransactions() {
   }).join("");
 
   body.querySelectorAll("[data-edit]").forEach(button => {
-    button.addEventListener("click", () => editTransaction(button.dataset.edit));
+    button.addEventListener("click", () => {
+      editTransaction(button.dataset.edit);
+    });
   });
 
   body.querySelectorAll("[data-delete]").forEach(button => {
-    button.addEventListener("click", () => deleteTransaction(button.dataset.delete));
+    button.addEventListener("click", () => {
+      deleteTransaction(button.dataset.delete);
+    });
   });
 }
 
 function editTransaction(id) {
-  const item = transactions.find(t => String(getTransactionId(t)) === String(id));
+  const item = transactions.find(
+    t => String(getTransactionId(t)) === String(id)
+  );
+
   if (!item) return;
 
   $("transactionId").value = getTransactionId(item);
-  $("transactionType").value = item.TransactionType ?? item.transactionType;
+  $("transactionType").value =
+    item.TransactionType ?? item.transactionType;
+
   onTypeChange();
 
   $("unit").value = item.Unit ?? item.unit ?? "AMOUNT";
@@ -229,6 +440,7 @@ function editTransaction(id) {
   $("cancelEditBtn").classList.remove("hidden");
 
   updatePreview();
+
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -243,31 +455,50 @@ async function deleteTransaction(id) {
       shiftId: getShiftId(selectedShift)
     });
 
-    if (!result.success) throw new Error(result.message || "تعذر حذف المعاملة.");
+    if (!result.success) {
+      throw new Error(result.message || "تعذر حذف المعاملة.");
+    }
 
     showMessage(result.message || "تم حذف المعاملة.", "success");
+
     await loadTransactions();
+
   } catch (error) {
     showMessage(error.message, "error");
   }
 }
 
+// ========================================
+// SHIFT INFORMATION
+// ========================================
+
 function renderShiftInfo() {
   const s = selectedShift;
+
   const employee = s.EmployeeName ?? s.employeeName ?? "";
   const rate = Number(s.HourlyRate ?? s.hourlyRate ?? 0);
-  const start = `${s.PlannedStartDate ?? s.plannedStartDate ?? ""} ${s.PlannedStartTime ?? s.plannedStartTime ?? ""}`;
+
+  const start = `${s.PlannedStartDate ?? s.plannedStartDate ?? ""} ${
+    s.PlannedStartTime ?? s.plannedStartTime ?? ""
+  }`;
+
   const hours = s.PlannedHours ?? s.plannedHours ?? "";
 
   $("shiftInfo").textContent =
     `الموظف: ${employee} | بداية الوردية: ${start} | الساعات: ${hours} | أجر الساعة: ${money(rate)}`;
 }
 
+// ========================================
+// FINANCIAL SUMMARY
+// ========================================
+
 function renderFinancialSummary() {
   if (!selectedShift) return;
 
-  const baseNet = Number(selectedShift.FinalNet ?? selectedShift.finalNet ??
-    selectedShift.BaseNet ?? selectedShift.baseNet ?? 0);
+  const baseNet = Number(
+    selectedShift.FinalNet ?? selectedShift.finalNet ??
+    selectedShift.BaseNet ?? selectedShift.baseNet ?? 0
+  );
 
   const bonus = transactions
     .filter(t => (t.TransactionType ?? t.transactionType) === "BONUS")
@@ -285,18 +516,33 @@ function renderFinancialSummary() {
   $("bonusTotal").textContent = money(bonus);
   $("advanceTotal").textContent = money(advance);
   $("discountTotal").textContent = money(discount);
-  $("finalNet").textContent = money(baseNet + bonus - advance - discount);
+
+  $("finalNet").textContent =
+    money(baseNet + bonus - advance - discount);
 }
+
+// ========================================
+// RESET
+// ========================================
 
 function clearShift() {
   selectedShift = null;
   transactions = [];
+
   $("shiftInfo").textContent = "اختر وردية لعرض تفاصيلها.";
+
   $("transactionsBody").innerHTML =
     '<tr><td colspan="6" class="empty">اختر وردية لعرض المعاملات.</td></tr>';
 
-  ["baseNet", "bonusTotal", "advanceTotal", "discountTotal", "finalNet"]
-    .forEach(id => $(id).textContent = "—");
+  [
+    "baseNet",
+    "bonusTotal",
+    "advanceTotal",
+    "discountTotal",
+    "finalNet"
+  ].forEach(id => {
+    $(id).textContent = "—";
+  });
 
   resetForm();
 }
@@ -307,19 +553,29 @@ function resetForm() {
   $("unit").value = "AMOUNT";
   $("value").value = "";
   $("reason").value = "";
+
   $("formTitle").textContent = "إضافة معاملة مالية";
   $("saveTransactionBtn").textContent = "حفظ المعاملة";
+
   $("cancelEditBtn").classList.add("hidden");
+
   onTypeChange();
 }
 
+// ========================================
+// API
+// ========================================
+
 async function apiGet(action, params = {}) {
   const query = new URLSearchParams({ action, ...params });
+
   const response = await fetch(`${API_URL}?${query}`);
   const data = await response.json();
 
   if (!response.ok || data.success === false) {
-    throw new Error(data.message || "حدث خطأ أثناء الاتصال بالخادم.");
+    throw new Error(
+      data.message || "حدث خطأ أثناء الاتصال بالخادم."
+    );
   }
 
   return data;
@@ -328,22 +584,35 @@ async function apiGet(action, params = {}) {
 async function apiPost(payload) {
   const response = await fetch(API_URL, {
     method: "POST",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    headers: {
+      "Content-Type": "text/plain;charset=utf-8"
+    },
     body: JSON.stringify(payload)
   });
 
   const data = await response.json();
 
   if (!response.ok || data.success === false) {
-    throw new Error(data.message || "حدث خطأ أثناء إرسال البيانات.");
+    throw new Error(
+      data.message || "حدث خطأ أثناء إرسال البيانات."
+    );
   }
 
   return data;
 }
 
+// ========================================
+// HELPERS
+// ========================================
+
 function getArray(result) {
   if (Array.isArray(result)) return result;
-  return result.records || result.data || result.shifts || result.transactions || [];
+
+  return result.records ||
+    result.data ||
+    result.shifts ||
+    result.transactions ||
+    [];
 }
 
 function getShiftId(s) {
@@ -376,12 +645,17 @@ function money(value) {
 
 function showMessage(message, type) {
   const box = $("message");
+
   box.textContent = message;
   box.className = `message ${type}`;
 }
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, char => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
   })[char]);
 }

@@ -32,22 +32,40 @@
 
     <div id="message" class="message hidden"></div>
 
-    <section class="panel">
-      <h2>اختيار الوردية</h2>
-      <div class="form-grid">
-        <div class="field">
-          <label for="shiftDate">تاريخ بداية الوردية</label>
-          <input type="date" id="shiftDate">
-        </div>
-        <div class="field">
-          <label for="shiftSelect">الوردية</label>
-          <select id="shiftSelect">
-            <option value="">اختر التاريخ أولًا</option>
-          </select>
-        </div>
-      </div>
-      <div id="shiftInfo" class="shift-info">اختر وردية لعرض تفاصيلها.</div>
-    </section>
+
+<section class="panel">
+  <h2>اختيار الوردية</h2>
+
+  <div class="form-grid">
+    <div class="field">
+      <label for="shiftDate">تاريخ بداية الوردية</label>
+      <input type="date" id="shiftDate">
+    </div>
+
+    <div class="field">
+      <label for="employeeSearch">بحث عن الموظف</label>
+      <input
+        type="search"
+        id="employeeSearch"
+        placeholder="اكتب اسم الموظف أو الكود..."
+        autocomplete="off"
+      >
+      <div id="employeeSuggestions" class="employee-suggestions hidden"></div>
+    </div>
+
+    <div class="field">
+      <label for="shiftSelect">الوردية</label>
+      <select id="shiftSelect" disabled>
+        <option value="">اختر الموظف أولًا</option>
+      </select>
+    </div>
+  </div>
+
+  <div id="shiftInfo" class="shift-info">
+    اختر موظفًا ووردية لعرض التفاصيل.
+  </div>
+</section>
+
 
     <section class="panel">
       <h2 id="formTitle">إضافة معاملة مالية</h2>
