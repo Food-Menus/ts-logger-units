@@ -1,0 +1,257 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>تعديل الورديات | TS-Logger</title>
+
+  <link rel="stylesheet" href="../CSS/edit-shifts.css">
+</head>
+
+<body>
+
+  <nav class="ts-navbar">
+    <div class="ts-nav-container">
+
+      <a href="../index.html" class="ts-brand">
+        <span class="ts-brand-badge">TS</span>
+        <span>T.S Logger System</span>
+      </a>
+
+      <div class="ts-nav-links">
+        <a href="../index.html">الرئيسية</a>
+        <a href="employees.html">الموظفين</a>
+        <a href="fingerprints_up.html">رفع البصمات</a>
+        <a href="FingerprintReviews.html">مراجعة البصمات</a>
+        <a href="shifts.html">الورديات</a>
+        <a href="edit-shifts.html" class="active">تعديل الورديات</a>
+        <a href="transactions.html">التعاملات المالية</a>
+        <a href="invoice.html">كشف الحساب</a>
+      </div>
+
+    </div>
+  </nav>
+
+
+  <main class="container">
+
+    <header class="page-header">
+      <div>
+        <span class="page-tag">SHIFT MANAGEMENT</span>
+        <h1>تعديل الورديات</h1>
+        <p>البحث عن وردية مسجلة وتعديل موعد بدايتها وعدد ساعاتها.</p>
+      </div>
+    </header>
+
+
+    <div id="message" class="message hidden"></div>
+
+
+    <!-- Search Section -->
+    <section class="panel">
+
+      <div class="section-heading">
+        <div>
+          <span class="section-number">01</span>
+          <h2>البحث عن وردية</h2>
+        </div>
+      </div>
+
+      <div class="search-area">
+
+        <div class="field">
+          <label for="searchInput">
+            اسم الموظف أو كود الموظف أو رقم الوردية
+          </label>
+
+          <input
+            type="search"
+            id="searchInput"
+            placeholder="اكتب بيانات البحث..."
+            autocomplete="off"
+          >
+        </div>
+
+        <button id="searchBtn" class="primary-btn" type="button">
+          بحث
+        </button>
+
+      </div>
+
+      <div id="searchStatus" class="search-status">
+        اكتب بيانات البحث للعثور على الوردية.
+      </div>
+
+    </section>
+
+
+    <!-- Search Results -->
+    <section class="panel">
+
+      <div class="section-heading">
+        <div>
+          <span class="section-number">02</span>
+          <h2>نتائج البحث</h2>
+        </div>
+
+        <span id="resultsCount" class="results-count">0 وردية</span>
+      </div>
+
+      <div class="table-wrapper">
+
+        <table>
+
+          <thead>
+            <tr>
+              <th>رقم الوردية</th>
+              <th>كود الموظف</th>
+              <th>اسم الموظف</th>
+              <th>تاريخ الوردية</th>
+              <th>بداية الوردية</th>
+              <th>عدد الساعات</th>
+              <th>الإجراء</th>
+            </tr>
+          </thead>
+
+          <tbody id="resultsBody">
+
+            <tr>
+              <td colspan="7" class="empty-state">
+                لا توجد نتائج للعرض.
+              </td>
+            </tr>
+
+          </tbody>
+
+        </table>
+
+      </div>
+
+    </section>
+
+
+    <!-- Edit Section -->
+    <section class="panel edit-panel" id="editSection" hidden>
+
+      <div class="section-heading">
+        <div>
+          <span class="section-number">03</span>
+          <h2>تعديل بيانات الوردية</h2>
+        </div>
+
+        <span class="edit-badge">تعديل</span>
+      </div>
+
+
+      <div class="selected-employee">
+
+        <div class="employee-info">
+          <span>اسم الموظف</span>
+          <strong id="selectedEmployeeName">—</strong>
+        </div>
+
+        <div class="employee-info">
+          <span>كود الموظف</span>
+          <strong id="selectedEmployeeCode">—</strong>
+        </div>
+
+        <div class="employee-info">
+          <span>رقم الوردية</span>
+          <strong id="selectedShiftID">—</strong>
+        </div>
+
+        <div class="employee-info">
+          <span>تاريخ الوردية</span>
+          <strong id="selectedShiftDate">—</strong>
+        </div>
+
+      </div>
+
+
+      <form id="editForm">
+
+        <input type="hidden" id="shiftID">
+
+        <div class="form-grid">
+
+          <div class="field">
+
+            <label for="plannedStartTime">
+              وقت بداية الوردية
+            </label>
+
+            <input
+              type="time"
+              id="plannedStartTime"
+              required
+            >
+
+          </div>
+
+
+          <div class="field">
+
+            <label for="plannedHours">
+              عدد ساعات الوردية
+            </label>
+
+            <input
+              type="number"
+              id="plannedHours"
+              min="0.01"
+              step="0.01"
+              required
+            >
+
+          </div>
+
+        </div>
+
+
+        <div class="edit-warning">
+          سيتم تعديل وقت بداية الوردية وعدد ساعاتها فقط.
+        </div>
+
+
+        <div class="form-actions">
+
+          <button
+            type="submit"
+            id="saveBtn"
+            class="primary-btn"
+          >
+            حفظ التعديلات
+          </button>
+
+          <button
+            type="button"
+            id="cancelBtn"
+            class="secondary-btn"
+          >
+            إلغاء
+          </button>
+
+        </div>
+
+      </form>
+
+    </section>
+
+  </main>
+
+
+  <footer class="ts-footer">
+    <div class="ts-footer-container">
+      <span>© 2027 <strong>Techno Science</strong>. All rights reserved.</span>
+      <span>T.S Logger System</span>
+    </div>
+  </footer>
+
+
+  <script src="../JavaScript/edit-shifts.js"></script>
+
+</body>
+</html>
