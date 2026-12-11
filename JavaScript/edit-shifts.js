@@ -11,7 +11,7 @@
 const APP_CONFIG = {
 
   // ضع رابط Google Apps Script الخاص بمشروع الورديات هنا
-  SHIFTS_API_URL: "https://script.google.com/macros/library/d/17tkhWA8Ugjjn8sXEYF1aBS28C-QCiPGQfP0PCcuda_PAxjJm2ZqVAGti/8"
+  SHIFTS_API_URL: "https://script.google.com/macros/s/AKfycbzEnBOD4FlLb8KR3aEHnO3nIcIqlrB2WNQgE1MFO-BK5nkqa9njT-4n61NVyH1yoSoD/exec"
 
 };
 
