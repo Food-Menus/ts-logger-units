@@ -55,6 +55,8 @@ const elements = {
   employeeScope: document.getElementById("employeeScope"),
   employeeField: document.getElementById("employeeField"),
   employeeSelect: document.getElementById("employeeSelect"),
+  employeeSearch: document.getElementById("employeeSearch"),
+  employeeSuggestions: document.getElementById("employeeSuggestions"),
 
   startDate: document.getElementById("startDate"),
   endDate: document.getElementById("endDate"),
@@ -364,9 +366,7 @@ function getEmployeeNameFromRow(row) {
 
 
 async function loadEmployees() {
-
   try {
-
     const response = await fetch(APP_CONFIG.EMPLOYEES_URL);
 
     if (!response.ok) {
@@ -397,17 +397,14 @@ async function loadEmployees() {
     return true;
 
   } catch (error) {
-
     console.error("Employees Error:", error);
 
-    elements.employeeSelect.innerHTML = `
-      <option value="">تعذر تحميل الموظفين</option>
-    `;
+    elements.employeeSearch.disabled = true;
+    elements.employeeSearch.placeholder = "تعذر تحميل الموظفين";
+    elements.employeeSelect.value = "";
 
     throw error;
-
   }
-
 }
 
 
@@ -416,26 +413,97 @@ async function loadEmployees() {
 ========================================== */
 
 function renderEmployeeOptions() {
+  elements.employeeSelect.value = "";
 
-  elements.employeeSelect.innerHTML = `
-    <option value="">اختر الموظف</option>
-  `;
+  elements.employeeSearch.disabled = false;
+  elements.employeeSearch.value = "";
+  elements.employeeSearch.placeholder = "ابحث بالاسم أو رقم الموظف...";
 
-  state.employees.forEach(employee => {
-
-    const option = document.createElement("option");
-
-    option.value = employee.code;
-    option.textContent = `${employee.code} - ${employee.name}`;
-
-    elements.employeeSelect.appendChild(option);
-
-  });
-
-  elements.employeeSelect.disabled = false;
-
+  elements.employeeSuggestions.innerHTML = "";
+  elements.employeeSuggestions.hidden = true;
 }
 
+
+function searchEmployeeSuggestions() {
+  const query = normalizeValue(
+    elements.employeeSearch.value
+  ).toLowerCase();
+
+  // عند تغيير النص يجب اختيار موظف من النتائج مرة أخرى
+  elements.employeeSelect.value = "";
+
+  if (!query) {
+    elements.employeeSuggestions.innerHTML = "";
+    elements.employeeSuggestions.hidden = true;
+    return;
+  }
+
+  const matches = state.employees.filter(employee => {
+    const code = employee.code.toLowerCase();
+    const name = employee.name.toLowerCase();
+
+    return code.includes(query) || name.includes(query);
+  });
+
+  if (matches.length === 0) {
+    elements.employeeSuggestions.innerHTML = `
+      <div class="employee-no-results">
+        لا توجد نتائج مطابقة
+      </div>
+    `;
+
+    elements.employeeSuggestions.hidden = false;
+    return;
+  }
+
+  elements.employeeSuggestions.innerHTML = matches
+    .slice(0, 50)
+    .map(employee => `
+      <div
+        class="employee-suggestion"
+        data-code="${escapeHTML(employee.code)}"
+      >
+        <strong>${escapeHTML(employee.name)}</strong>
+        <small>رقم الموظف: ${escapeHTML(employee.code)}</small>
+      </div>
+    `)
+    .join("");
+
+  elements.employeeSuggestions.hidden = false;
+}
+
+
+function selectEmployeeSuggestion(event) {
+  const suggestion = event.target.closest(".employee-suggestion");
+
+  if (!suggestion) return;
+
+  const code = suggestion.dataset.code;
+
+  const employee = state.employees.find(
+    item => item.code === code
+  );
+
+  if (!employee) return;
+
+  elements.employeeSelect.value = employee.code;
+
+  elements.employeeSearch.value =
+    `${employee.code} - ${employee.name}`;
+
+  elements.employeeSuggestions.hidden = true;
+  elements.employeeSuggestions.innerHTML = "";
+}
+
+
+function hideEmployeeSuggestions(event) {
+  if (
+    !elements.employeeSearch.contains(event.target) &&
+    !elements.employeeSuggestions.contains(event.target)
+  ) {
+    elements.employeeSuggestions.hidden = true;
+  }
+}
 
 /* ==========================================
    LOAD SAVED REVIEWS
@@ -1188,7 +1256,20 @@ async function handleSaveChanges() {
 ========================================== */
 
 function setupEvents() {
+elements.employeeSearch.addEventListener(
+  "input",
+  searchEmployeeSuggestions
+);
 
+elements.employeeSuggestions.addEventListener(
+  "click",
+  selectEmployeeSuggestion
+);
+
+document.addEventListener(
+  "click",
+  hideEmployeeSuggestions
+);
   elements.employeeScope.addEventListener("change", () => {
 
     const isSpecific =
@@ -1289,3 +1370,11 @@ document.addEventListener(
 
 
 
+
+
+
+
+
+
+
+setupEvents
