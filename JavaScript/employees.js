@@ -319,7 +319,6 @@ function handleEmployeeTableClick(event) {
 
 function initEmployees() {
     document.getElementById("employeeForm").addEventListener("submit", saveEmployee);
-    document.getElementById("newEmployeeBtn").addEventListener("click", resetForm);
     document.getElementById("cancelBtn").addEventListener("click", resetForm);
     document.getElementById("refreshBtn").addEventListener("click", loadEmployees);
     document.getElementById("searchInput").addEventListener("input", searchEmployees);
@@ -345,3 +344,41 @@ function initEmployees() {
 
     loadEmployees();
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
