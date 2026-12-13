@@ -13,7 +13,14 @@ async function init() {
   $("employeeSearch").addEventListener("input", searchEmployees);
   $("employeeSuggestions").addEventListener("click", selectEmployee);
   document.addEventListener("click", hideEmployeeSuggestions);
+
+  setupDoubleDeductionControls();
   $("doubleLateDeduction").addEventListener("change", invalidateCalculation);
+  $("doubleEarlyDeduction").addEventListener("change", () => {
+    updateEarlyDeductionLabel();
+    invalidateCalculation();
+  });
+
   $("attendance").addEventListener("change", updatePunchInfo);
   $("departure").addEventListener("change", updatePunchInfo);
 
@@ -125,6 +132,7 @@ async function onEmployeeChange() {
 
   resetPunches();
   clearCalculation();
+  resetDoubleDeductionDefaults();
 
   if (!code) return;
 
@@ -140,6 +148,49 @@ async function onEmployeeChange() {
   } catch (error) {
     showMessage(error.message, "error");
   }
+}
+
+function setupDoubleDeductionControls() {
+  const lateCheckbox = $("doubleLateDeduction");
+  if (!lateCheckbox) return;
+
+  const lateLabel = lateCheckbox.closest("label");
+  if (!lateLabel) return;
+
+  lateCheckbox.checked = true;
+
+  if (!$("doubleEarlyDeduction")) {
+    const earlyLabel = document.createElement("label");
+    earlyLabel.className = lateLabel.className;
+    earlyLabel.innerHTML = `
+      <input id="doubleEarlyDeduction" type="checkbox" checked>
+      <span>مضاعفة خصم الانصراف المبكر (× 2)</span>
+    `;
+
+    lateLabel.insertAdjacentElement("afterend", earlyLabel);
+  }
+
+  $("doubleEarlyDeduction").checked = true;
+  updateEarlyDeductionLabel();
+}
+
+function resetDoubleDeductionDefaults() {
+  $("doubleLateDeduction").checked = true;
+  $("doubleEarlyDeduction").checked = true;
+  updateEarlyDeductionLabel();
+}
+
+function updateEarlyDeductionLabel() {
+  const checkbox = $("doubleEarlyDeduction");
+  const label = $("earlyDeduction")
+    ?.closest(".summary-card")
+    ?.querySelector("span");
+
+  if (!checkbox || !label) return;
+
+  label.textContent = checkbox.checked
+    ? "خصم الانصراف المبكر × 2"
+    : "خصم الانصراف المبكر";
 }
 
 /* =========================
@@ -389,274 +440,523 @@ function parsePunchTime(value) {
   throw new Error(`تعذر قراءة وقت البصمة: ${text}`);
 }
 
-function formatArabicDate(date) {
-  return new Intl.DateTimeFormat("ar-EG", {
-    weekday: "long",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric"
-  }).format(date);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const API_URL = "https://script.google.com/macros/s/AKfycbzEnBOD4FlLb8KR3aEHnO3nIcIqlrB2WNQgE1MFO-BK5nkqa9njT-4n61NVyH1yoSoD/exec";
+
+const $ = id => document.getElementById(id);
+
+let employees = [];
+let fingerprints = [];
+let selectedEmployee = null;
+let lastCalculation = null;
+
+document.addEventListener("DOMContentLoaded", init);
+
+async function init() {
+  $("employeeSearch").addEventListener("input", searchEmployees);
+  $("employeeSuggestions").addEventListener("click", selectEmployee);
+  document.addEventListener("click", hideEmployeeSuggestions);
+
+  setupDoubleDeductionControls();
+  $("doubleLateDeduction").addEventListener("change", invalidateCalculation);
+  $("doubleEarlyDeduction").addEventListener("change", () => {
+    updateEarlyDeductionLabel();
+    invalidateCalculation();
+  });
+
+  $("attendance").addEventListener("change", updatePunchInfo);
+  $("departure").addEventListener("change", updatePunchInfo);
+
+  $("plannedHour").addEventListener("input", invalidateCalculation);
+  $("plannedMinute").addEventListener("input", invalidateCalculation);
+  $("plannedPeriod").addEventListener("change", invalidateCalculation);
+  $("plannedHours").addEventListener("input", invalidateCalculation);
+
+  $("calculateBtn").addEventListener("click", calculateShift);
+  $("saveShiftBtn").addEventListener("click", saveShift);
+
+  await loadEmployees();
 }
 
-function formatArabicTime(time) {
-  const date = new Date();
-  date.setHours(time.hour, time.minute, 0, 0);
+async function loadEmployees() {
+  try {
+    const result = await apiGet("employees");
+    employees = getArray(result);
 
-  return new Intl.DateTimeFormat("ar-EG", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true
-  }).format(date);
+    $("employeeSearch").disabled = false;
+    $("employeeSearch").placeholder = "ابحث بالاسم أو كود الموظف...";
+    $("employeeSearch").value = "";
+    $("employee").innerHTML = '<option value="">اختر الموظف</option>';
+
+  } catch (error) {
+    showMessage(error.message, "error");
+    $("employeeSearch").disabled = true;
+    $("employeeSearch").placeholder = "تعذر تحميل الموظفين";
+  }
 }
 
-function updatePlannedDateDisplay() {
-  const attendance = findPunch($("attendance").value);
+function searchEmployees() {
+  const query = $("employeeSearch").value.trim().toLowerCase();
 
-  if (!attendance) {
-    $("plannedDateDisplay").textContent =
-      "سيتم تحديده من تاريخ بصمة الحضور";
-    return;
-  }
-
-  const date = parsePunchDate(getPunchDate(attendance));
-  $("plannedDateDisplay").textContent = formatArabicDate(date);
-}
-
-/* =========================
-   Planned shift time
-========================= */
-
-function getPlannedTime() {
-  const hourInput = $("plannedHour").value;
-  const minuteInput = $("plannedMinute").value || "0";
-  const period = $("plannedPeriod").value;
-
-  if (hourInput === "") {
-    throw new Error("أدخل ساعة بداية الوردية.");
-  }
-
-  const hour12 = Number(hourInput);
-  const minute = Number(minuteInput);
-
-  if (
-    !Number.isInteger(hour12) ||
-    hour12 < 1 ||
-    hour12 > 12
-  ) {
-    throw new Error("الساعة يجب أن تكون من 1 إلى 12.");
-  }
-
-  if (
-    !Number.isInteger(minute) ||
-    minute < 0 ||
-    minute > 59
-  ) {
-    throw new Error("الدقائق يجب أن تكون من 0 إلى 59.");
-  }
-
-  let hour24 = hour12 % 12;
-
-  if (period === "PM") {
-    hour24 += 12;
-  }
-
-  return {
-    hour: hour24,
-    minute,
-    value:
-      `${String(hour24).padStart(2, "0")}:` +
-      `${String(minute).padStart(2, "0")}`
-  };
-}
-
-function makeDateTime(date, time) {
-  const result = new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate(),
-    time.hour,
-    time.minute,
-    0,
-    0
-  );
-
-  if (Number.isNaN(result.getTime())) {
-    throw new Error("تعذر تكوين تاريخ ووقت الوردية.");
-  }
-
-  return result;
-}
-
-/* =========================
-   Calculation
-========================= */
-
-function calculateShift() {
+  $("employee").value = "";
+  selectedEmployee = null;
+  $("hourlyRate").value = "";
+  resetPunches();
   clearCalculation();
 
-  try {
-    const attendance = findPunch($("attendance").value);
-    const departure = findPunch($("departure").value);
+  const suggestions = $("employeeSuggestions");
 
-    if (!selectedEmployee || !attendance || !departure) {
-      throw new Error("اختر الموظف وبصمة الحضور وبصمة الانصراف.");
-    }
-
-    const rate = getRate(selectedEmployee);
-    const hours = Number($("plannedHours").value);
-
-    if (!Number.isFinite(rate) || rate <= 0) {
-      throw new Error("أجر الساعة غير صحيح.");
-    }
-
-    if (!Number.isFinite(hours) || hours <= 0 || hours > 24) {
-      throw new Error("عدد ساعات الوردية يجب أن يكون أكبر من صفر ولا يزيد عن 24.");
-    }
-
-    const attendanceDate = parsePunchDate(getPunchDate(attendance));
-    const departureDate = parsePunchDate(getPunchDate(departure));
-
-    const attendanceTime = parsePunchTime(getPunchTime(attendance));
-    const departureTime = parsePunchTime(getPunchTime(departure));
-
-    const plannedTime = getPlannedTime();
-
-    const actualStart = makeDateTime(attendanceDate, attendanceTime);
-    const actualEnd = makeDateTime(departureDate, departureTime);
-
-    // تاريخ بداية الوردية هو تاريخ بصمة الحضور.
-    const plannedStart = makeDateTime(attendanceDate, plannedTime);
-
-    // حساب نهاية الوردية حتى لو كانت في اليوم التالي.
-    const plannedEnd = new Date(
-      plannedStart.getTime() + hours * 60 * 60 * 1000
-    );
-
-    if (actualEnd <= actualStart) {
-      throw new Error(
-        "وقت وتاريخ الانصراف يجب أن يكونا بعد وقت وتاريخ الحضور."
-      );
-    }
-
-    const actualMinutes = Math.round(
-      (actualEnd.getTime() - actualStart.getTime()) / 60000
-    );
-
-    // حساب التأخير بالدقائق المكتملة فقط، مع تجاهل الثواني.
-    const lateMinutes = Math.max(
-      0,
-      Math.floor((actualStart.getTime() - plannedStart.getTime()) / 60000)
-    );
-
-    const earlyMinutes = Math.max(
-      0,
-      Math.round((plannedEnd.getTime() - actualEnd.getTime()) / 60000)
-    );
-
-    // مضاعفة خصم التأخير اختيارية من خلال Checkbox.
-    const lateMultiplier = $("doubleLateDeduction").checked ? 2 : 1;
-
-    const lateDeduction =
-      (rate / 60) * lateMinutes * lateMultiplier;
-
-    const earlyDeduction =
-      (rate / 60) * earlyMinutes * 2;
-
-    const plannedAmount = hours * rate;
-
-    const net =
-      plannedAmount - lateDeduction - earlyDeduction;
-
-    lastCalculation = {
-      attendance,
-      departure,
-      plannedStartDate: formatDateForApi(attendanceDate),
-      plannedStartTime: plannedTime.value,
-      plannedHours: hours,
-      actualMinutes,
-      lateMinutes,
-      lateDeduction,
-      earlyMinutes,
-      earlyDeduction,
-      plannedAmount,
-      net
-    };
-
-    renderCalculation(lastCalculation);
-
-    $("calculationResults").classList.remove("hidden");
-
-    showMessage(
-      "تم حساب الوردية بنجاح. راجع النتائج قبل الحفظ.",
-      "success"
-    );
-
-  } catch (error) {
-    clearCalculation();
-    showMessage(error.message, "error");
-  }
-}
-
-function renderCalculation(data) {
-  $("actualDuration").textContent = duration(data.actualMinutes);
-  $("lateMinutes").textContent = `${data.lateMinutes} دقيقة`;
-  $("lateDeduction").textContent = money(data.lateDeduction);
-  $("earlyMinutes").textContent = `${data.earlyMinutes} دقيقة`;
-  $("earlyDeduction").textContent = money(data.earlyDeduction);
-  $("plannedAmount").textContent = money(data.plannedAmount);
-  $("baseNet").textContent = money(data.net);
-}
-
-/* =========================
-   Save shift
-========================= */
-
-async function saveShift() {
-  // لا نحسب تلقائيًا عند الحفظ.
-  if (!lastCalculation) {
-    showMessage("اضغط على زر حساب الوردية أولًا، ثم احفظ.", "error");
+  if (!query) {
+    suggestions.hidden = true;
     return;
   }
 
-  const payload = {
-    action: "createShift",
-    employeeCode: $("employee").value,
+  const matches = employees.filter(employee => {
+    const code = getEmployeeCode(employee).toLowerCase();
+    const name = String(getEmployeeName(employee)).toLowerCase();
+    return name.includes(query) || code.includes(query);
+  }).slice(0, 50);
 
-    attendanceRecordKey: getRecordKey(lastCalculation.attendance),
-    departureRecordKey: getRecordKey(lastCalculation.departure),
+  if (!matches.length) {
+    suggestions.innerHTML =
+      '<div class="employee-no-results">لا توجد نتائج مطابقة.</div>';
+  } else {
+    suggestions.innerHTML = matches.map(employee => `
+      <div class="employee-suggestion"
+           data-code="${escapeHtml(getEmployeeCode(employee))}">
+        <strong>${escapeHtml(getEmployeeName(employee))}</strong>
+        <small>كود الموظف: ${escapeHtml(getEmployeeCode(employee))}</small>
+      </div>
+    `).join("");
+  }
 
-    plannedStartDate: lastCalculation.plannedStartDate,
-    plannedStartTime: lastCalculation.plannedStartTime,
-    plannedHours: lastCalculation.plannedHours
-  };
+  suggestions.hidden = false;
+}
 
-  $("saveShiftBtn").disabled = true;
-  $("saveShiftBtn").textContent = "جاري الحفظ...";
+async function selectEmployee(event) {
+  const item = event.target.closest(".employee-suggestion");
+  if (!item) return;
+
+  const code = item.dataset.code;
+  const employee = employees.find(item =>
+    getEmployeeCode(item) === code
+  );
+
+  if (!employee) return;
+
+  $("employee").innerHTML =
+    `<option value="${escapeHtml(code)}" selected>${escapeHtml(getEmployeeName(employee))}</option>`;
+  $("employeeSearch").value =
+    `${getEmployeeName(employee)} - ${code}`;
+  $("employeeSuggestions").hidden = true;
+
+  await onEmployeeChange();
+}
+
+function hideEmployeeSuggestions(event) {
+  if (
+    !$("employeeSearch").contains(event.target) &&
+    !$("employeeSuggestions").contains(event.target)
+  ) {
+    $("employeeSuggestions").hidden = true;
+  }
+}
+
+async function onEmployeeChange() {
+  const code = $("employee").value;
+
+  selectedEmployee = employees.find(employee =>
+    getEmployeeCode(employee) === code
+  );
+
+  $("hourlyRate").value = selectedEmployee
+    ? money(getRate(selectedEmployee))
+    : "";
+
+  resetPunches();
+  clearCalculation();
+  resetDoubleDeductionDefaults();
+
+  if (!code) return;
 
   try {
-    const result = await apiPost(payload);
+    const result = await apiGet("fingerprints", {
+      employeeCode: code
+    });
 
-    if (!result.success) {
-      throw new Error(result.message || "لم يتم حفظ الوردية.");
-    }
+    fingerprints = getArray(result).filter(isValidPunch);
 
-    showMessage(
-      result.message || "تم حفظ الوردية بنجاح.",
-      "success"
-    );
-
-    clearCalculation();
-
-    await onEmployeeChange();
+    fillPunchSelects();
 
   } catch (error) {
     showMessage(error.message, "error");
-
-  } finally {
-    $("saveShiftBtn").disabled = false;
-    $("saveShiftBtn").textContent = "حفظ الوردية";
   }
 }
+
+function setupDoubleDeductionControls() {
+  const lateCheckbox = $("doubleLateDeduction");
+  if (!lateCheckbox) return;
+
+  const lateLabel = lateCheckbox.closest("label");
+  if (!lateLabel) return;
+
+  lateCheckbox.checked = true;
+
+  if (!$("doubleEarlyDeduction")) {
+    const earlyLabel = document.createElement("label");
+    earlyLabel.className = lateLabel.className;
+    earlyLabel.innerHTML = `
+      <input id="doubleEarlyDeduction" type="checkbox" checked>
+      <span>مضاعفة خصم الانصراف المبكر (× 2)</span>
+    `;
+
+    lateLabel.insertAdjacentElement("afterend", earlyLabel);
+  }
+
+  $("doubleEarlyDeduction").checked = true;
+  updateEarlyDeductionLabel();
+}
+
+function resetDoubleDeductionDefaults() {
+  $("doubleLateDeduction").checked = true;
+  $("doubleEarlyDeduction").checked = true;
+  updateEarlyDeductionLabel();
+}
+
+function updateEarlyDeductionLabel() {
+  const checkbox = $("doubleEarlyDeduction");
+  const label = $("earlyDeduction")
+    ?.closest(".summary-card")
+    ?.querySelector("span");
+
+  if (!checkbox || !label) return;
+
+  label.textContent = checkbox.checked
+    ? "خصم الانصراف المبكر × 2"
+    : "خصم الانصراف المبكر";
+}
+
+/* =========================
+   Fingerprints
+========================= */
+
+function isValidPunch(punch) {
+  const approved = punch.IsApproved ?? punch.isApproved;
+  const classification =
+    punch.FinalClassification ?? punch.finalClassification;
+
+  return isApproved(approved) &&
+    ["حضور", "انصراف"].includes(String(classification || "").trim()) &&
+    getRecordKey(punch) !== "";
+}
+
+function isApproved(value) {
+  return value === true ||
+    String(value).trim().toLowerCase() === "true";
+}
+
+function fillPunchSelects() {
+  const attendance = fingerprints.filter(
+    punch => getClassification(punch) === "حضور"
+  );
+
+  const departure = fingerprints.filter(
+    punch => getClassification(punch) === "انصراف"
+  );
+
+  fillPunchSelect("attendance", attendance, "اختر بصمة الحضور");
+  fillPunchSelect("departure", departure, "اختر بصمة الانصراف");
+
+  $("attendance").disabled = attendance.length === 0;
+  $("departure").disabled = departure.length === 0;
+
+  if (!attendance.length || !departure.length) {
+    showMessage(
+      "لا توجد بصمات حضور وانصراف معتمدة كافية لهذا الموظف.",
+      "error"
+    );
+  }
+}
+
+function fillPunchSelect(id, records, placeholder) {
+  const select = $(id);
+
+  select.innerHTML = `<option value="">${placeholder}</option>`;
+
+  records.forEach(punch => {
+    const option = document.createElement("option");
+
+    option.value = getRecordKey(punch);
+    option.textContent = formatPunchLabel(punch);
+
+    select.appendChild(option);
+  });
+}
+
+function formatPunchLabel(punch) {
+  const date = parsePunchDate(getPunchDate(punch));
+  const time = parsePunchTime(getPunchTime(punch));
+
+  return `${formatArabicDate(date)} — ${formatArabicTime(time)}`;
+}
+
+function updatePunchInfo() {
+  const attendance = findPunch($("attendance").value);
+  const departure = findPunch($("departure").value);
+
+  $("attendanceInfo").textContent = attendance
+    ? formatPunchLabel(attendance)
+    : "لم يتم اختيار بصمة حضور.";
+
+  $("departureInfo").textContent = departure
+    ? formatPunchLabel(departure)
+    : "لم يتم اختيار بصمة انصراف.";
+
+  updatePlannedDateDisplay();
+  clearCalculation();
+}
+
+function findPunch(recordKey) {
+  return fingerprints.find(punch =>
+    String(getRecordKey(punch)) === String(recordKey)
+  );
+}
+
+/* =========================
+   Date and time parsing
+========================= */
+
+function parsePunchDate(value) {
+  if (!value) {
+    throw new Error("تاريخ البصمة غير موجود.");
+  }
+
+  const text = String(value).trim();
+
+  // ISO: 2026-11-15 أو 2026-11-15T...
+  let match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+
+  if (match) {
+    return makeValidDate(
+      Number(match[1]),
+      Number(match[2]),
+      Number(match[3])
+    );
+  }
+
+  // DD-MM-YYYY أو DD/MM/YYYY
+  match = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+
+  if (match) {
+    return makeValidDate(
+      Number(match[3]),
+      Number(match[2]),
+      Number(match[1])
+    );
+  }
+
+  // صيغة تاريخ إنجليزية مثل Sun Dec 15 2026
+  const parsed = new Date(text);
+
+  if (!Number.isNaN(parsed.getTime())) {
+    return makeValidDate(
+      parsed.getFullYear(),
+      parsed.getMonth() + 1,
+      parsed.getDate()
+    );
+  }
+
+  throw new Error(`تعذر قراءة تاريخ البصمة: ${text}`);
+}
+
+function makeValidDate(year, month, day) {
+  const date = new Date(year, month - 1, day);
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    throw new Error("تاريخ البصمة غير صحيح.");
+  }
+
+  return date;
+}
+
+function parsePunchTime(value) {
+  if (value === null || value === undefined || value === "") {
+    throw new Error("وقت البصمة غير موجود.");
+  }
+
+  // Google Sheets Date Object أو تاريخ كامل
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      throw new Error("وقت البصمة غير صحيح.");
+    }
+
+    return {
+      hour: value.getHours(),
+      minute: value.getMinutes()
+    };
+  }
+
+  const text = String(value).trim();
+
+  // صيغة Date string مثل:
+  // Sat Dec 30 1899 08:30:00 GMT+0205 (...)
+  const dateObjectMatch = text.match(
+    /\b(\d{1,2}):(\d{2})(?::(\d{2}))?\s+GMT[+-]\d{4}/i
+  );
+
+  if (dateObjectMatch) {
+    const hour = Number(dateObjectMatch[1]);
+    const minute = Number(dateObjectMatch[2]);
+
+    if (hour > 23 || minute > 59) {
+      throw new Error("وقت البصمة غير صحيح.");
+    }
+
+    return { hour, minute };
+  }
+
+  // 8:30 ص أو 8:30 م
+  const arabicPeriod = text.match(
+    /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(ص|م)$/
+  );
+
+  if (arabicPeriod) {
+    let hour = Number(arabicPeriod[1]);
+    const minute = Number(arabicPeriod[2]);
+
+    if (hour < 1 || hour > 12 || minute > 59) {
+      throw new Error("وقت البصمة غير صحيح.");
+    }
+
+    if (arabicPeriod[4] === "ص") {
+      hour = hour === 12 ? 0 : hour;
+    } else {
+      hour = hour === 12 ? 12 : hour + 12;
+    }
+
+    return { hour, minute };
+  }
+
+  // 8:30 AM أو 8:30 PM
+  const englishPeriod = text.match(
+    /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)$/i
+  );
+
+  if (englishPeriod) {
+    let hour = Number(englishPeriod[1]);
+    const minute = Number(englishPeriod[2]);
+    const period = englishPeriod[4].toUpperCase();
+
+    if (hour < 1 || hour > 12 || minute > 59) {
+      throw new Error("وقت البصمة غير صحيح.");
+    }
+
+    if (period === "AM") {
+      hour = hour === 12 ? 0 : hour;
+    } else {
+      hour = hour === 12 ? 12 : hour + 12;
+    }
+
+    return { hour, minute };
+  }
+
+  // 08:30 أو 08:30:00
+  const normalTime = text.match(
+    /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/
+  );
+
+  if (normalTime) {
+    const hour = Number(normalTime[1]);
+    const minute = Number(normalTime[2]);
+
+    if (hour > 23 || minute > 59) {
+      throw new Error("وقت البصمة غير صحيح.");
+    }
+
+    return { hour, minute };
+  }
+
+  throw new Error(`تعذر قراءة وقت البصمة: ${text}`);
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /* =========================
    Helpers
