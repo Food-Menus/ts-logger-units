@@ -1,3 +1,4 @@
+// 01) الإعدادات والمتغيرات الأساسية
 const API_URL = "https://script.google.com/macros/s/AKfycbzEnBOD4FlLb8KR3aEHnO3nIcIqlrB2WNQgE1MFO-BK5nkqa9njT-4n61NVyH1yoSoD/exec";
 
 const $ = id => document.getElementById(id);
@@ -7,6 +8,7 @@ let fingerprints = [];
 let selectedEmployee = null;
 let lastCalculation = null;
 
+// 02) تشغيل الصفحة وربط الأحداث
 document.addEventListener("DOMContentLoaded", init);
 
 async function init() {
@@ -15,7 +17,9 @@ async function init() {
   document.addEventListener("click", hideEmployeeSuggestions);
 
   setupDoubleDeductionControls();
+
   $("doubleLateDeduction").addEventListener("change", invalidateCalculation);
+
   $("doubleEarlyDeduction").addEventListener("change", () => {
     updateEarlyDeductionLabel();
     invalidateCalculation();
@@ -35,6 +39,7 @@ async function init() {
   await loadEmployees();
 }
 
+// 03) تحميل الموظفين والبحث والاختيار
 async function loadEmployees() {
   try {
     const result = await apiGet("employees");
@@ -58,6 +63,7 @@ function searchEmployees() {
   $("employee").value = "";
   selectedEmployee = null;
   $("hourlyRate").value = "";
+
   resetPunches();
   clearCalculation();
 
@@ -71,12 +77,14 @@ function searchEmployees() {
   const matches = employees.filter(employee => {
     const code = getEmployeeCode(employee).toLowerCase();
     const name = String(getEmployeeName(employee)).toLowerCase();
+
     return name.includes(query) || code.includes(query);
   }).slice(0, 50);
 
   if (!matches.length) {
     suggestions.innerHTML =
       '<div class="employee-no-results">لا توجد نتائج مطابقة.</div>';
+
   } else {
     suggestions.innerHTML = matches.map(employee => `
       <div class="employee-suggestion"
@@ -92,9 +100,11 @@ function searchEmployees() {
 
 async function selectEmployee(event) {
   const item = event.target.closest(".employee-suggestion");
+
   if (!item) return;
 
   const code = item.dataset.code;
+
   const employee = employees.find(item =>
     getEmployeeCode(item) === code
   );
@@ -103,8 +113,10 @@ async function selectEmployee(event) {
 
   $("employee").innerHTML =
     `<option value="${escapeHtml(code)}" selected>${escapeHtml(getEmployeeName(employee))}</option>`;
+
   $("employeeSearch").value =
     `${getEmployeeName(employee)} - ${code}`;
+
   $("employeeSuggestions").hidden = true;
 
   await onEmployeeChange();
@@ -119,6 +131,7 @@ function hideEmployeeSuggestions(event) {
   }
 }
 
+// 04) تجهيز الموظف وتحميل بصماته
 async function onEmployeeChange() {
   const code = $("employee").value;
 
@@ -150,18 +163,23 @@ async function onEmployeeChange() {
   }
 }
 
+// 05) إعداد خيارات مضاعفة الخصومات
 function setupDoubleDeductionControls() {
   const lateCheckbox = $("doubleLateDeduction");
+
   if (!lateCheckbox) return;
 
   const lateLabel = lateCheckbox.closest("label");
+
   if (!lateLabel) return;
 
   lateCheckbox.checked = true;
 
   if (!$("doubleEarlyDeduction")) {
     const earlyLabel = document.createElement("label");
+
     earlyLabel.className = lateLabel.className;
+
     earlyLabel.innerHTML = `
       <input id="doubleEarlyDeduction" type="checkbox" checked>
       <span>مضاعفة خصم الانصراف المبكر (× 2)</span>
@@ -171,17 +189,20 @@ function setupDoubleDeductionControls() {
   }
 
   $("doubleEarlyDeduction").checked = true;
+
   updateEarlyDeductionLabel();
 }
 
 function resetDoubleDeductionDefaults() {
   $("doubleLateDeduction").checked = true;
   $("doubleEarlyDeduction").checked = true;
+
   updateEarlyDeductionLabel();
 }
 
 function updateEarlyDeductionLabel() {
   const checkbox = $("doubleEarlyDeduction");
+
   const label = $("earlyDeduction")
     ?.closest(".summary-card")
     ?.querySelector("span");
@@ -193,12 +214,10 @@ function updateEarlyDeductionLabel() {
     : "خصم الانصراف المبكر";
 }
 
-/* =========================
-   Fingerprints
-========================= */
-
+// 06) التحقق من بصمات الحضور والانصراف
 function isValidPunch(punch) {
   const approved = punch.IsApproved ?? punch.isApproved;
+
   const classification =
     punch.FinalClassification ?? punch.finalClassification;
 
@@ -279,10 +298,7 @@ function findPunch(recordKey) {
   );
 }
 
-/* =========================
-   Date and time parsing
-========================= */
-
+// 07) قراءة وتحليل التاريخ والوقت
 function parsePunchDate(value) {
   if (!value) {
     throw new Error("تاريخ البصمة غير موجود.");
@@ -312,7 +328,7 @@ function parsePunchDate(value) {
     );
   }
 
-  // صيغة تاريخ إنجليزية مثل Sun Dec 15 2026
+  // صيغة تاريخ إنجليزية
   const parsed = new Date(text);
 
   if (!Number.isNaN(parsed.getTime())) {
@@ -359,8 +375,7 @@ function parsePunchTime(value) {
 
   const text = String(value).trim();
 
-  // صيغة Date string مثل:
-  // Sat Dec 30 1899 08:30:00 GMT+0205 (...)
+  // صيغة Date string
   const dateObjectMatch = text.match(
     /\b(\d{1,2}):(\d{2})(?::(\d{2}))?\s+GMT[+-]\d{4}/i
   );
@@ -440,45 +455,7 @@ function parsePunchTime(value) {
   throw new Error(`تعذر قراءة وقت البصمة: ${text}`);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+// 08) تنسيق التاريخ والوقت وعرضهما
 function formatArabicDate(date) {
   return new Intl.DateTimeFormat("ar-EG", {
     weekday: "long",
@@ -490,6 +467,7 @@ function formatArabicDate(date) {
 
 function formatArabicTime(time) {
   const date = new Date();
+
   date.setHours(time.hour, time.minute, 0, 0);
 
   return new Intl.DateTimeFormat("ar-EG", {
@@ -505,17 +483,16 @@ function updatePlannedDateDisplay() {
   if (!attendance) {
     $("plannedDateDisplay").textContent =
       "سيتم تحديده من تاريخ بصمة الحضور";
+
     return;
   }
 
   const date = parsePunchDate(getPunchDate(attendance));
+
   $("plannedDateDisplay").textContent = formatArabicDate(date);
 }
 
-/* =========================
-   Planned shift time
-========================= */
-
+// 09) تحديد موعد الوردية المخطط
 function getPlannedTime() {
   const hourInput = $("plannedHour").value;
   const minuteInput = $("plannedMinute").value || "0";
@@ -553,6 +530,7 @@ function getPlannedTime() {
   return {
     hour: hour24,
     minute,
+
     value:
       `${String(hour24).padStart(2, "0")}:` +
       `${String(minute).padStart(2, "0")}`
@@ -577,10 +555,7 @@ function makeDateTime(date, time) {
   return result;
 }
 
-/* =========================
-   Calculation
-========================= */
-
+// 10) حساب مدة العمل والتأخير والخصومات وصافي المستحق
 function calculateShift() {
   clearCalculation();
 
@@ -628,22 +603,25 @@ function calculateShift() {
       );
     }
 
-    const actualMinutes = Math.round(
-      (actualEnd.getTime() - actualStart.getTime()) / 60000
+    // تحويل الأوقات إلى أرقام دقائق كاملة؛ أي ثوانٍ يتم تجاهلها.
+    const actualMinutes = Math.max(
+      0,
+      getMinuteTimestamp(actualEnd) - getMinuteTimestamp(actualStart)
     );
 
-    // حساب التأخير بالدقائق المكتملة فقط، مع تجاهل الثواني.
+    // حساب التأخير بالدقائق فقط.
     const lateMinutes = Math.max(
       0,
-      Math.floor((actualStart.getTime() - plannedStart.getTime()) / 60000)
+      getMinuteTimestamp(actualStart) - getMinuteTimestamp(plannedStart)
     );
 
+    // حساب الانصراف المبكر بالدقائق فقط.
     const earlyMinutes = Math.max(
       0,
-      Math.round((plannedEnd.getTime() - actualEnd.getTime()) / 60000)
+      getMinuteTimestamp(plannedEnd) - getMinuteTimestamp(actualEnd)
     );
 
-    // مضاعفة خصم التأخير والانصراف اختيارية بشكل مستقل من خلال Checkbox.
+    // مضاعفة خصم التأخير والانصراف اختيارية بشكل مستقل.
     const lateMultiplier = $("doubleLateDeduction").checked ? 2 : 1;
     const earlyMultiplier = $("doubleEarlyDeduction").checked ? 2 : 1;
 
@@ -661,14 +639,19 @@ function calculateShift() {
     lastCalculation = {
       attendance,
       departure,
+
       plannedStartDate: formatDateForApi(attendanceDate),
       plannedStartTime: plannedTime.value,
       plannedHours: hours,
+
       actualMinutes,
+
       lateMinutes,
       lateDeduction,
+
       earlyMinutes,
       earlyDeduction,
+
       plannedAmount,
       net
     };
@@ -690,18 +673,18 @@ function calculateShift() {
 
 function renderCalculation(data) {
   $("actualDuration").textContent = duration(data.actualMinutes);
+
   $("lateMinutes").textContent = `${data.lateMinutes} دقيقة`;
   $("lateDeduction").textContent = money(data.lateDeduction);
+
   $("earlyMinutes").textContent = `${data.earlyMinutes} دقيقة`;
   $("earlyDeduction").textContent = money(data.earlyDeduction);
+
   $("plannedAmount").textContent = money(data.plannedAmount);
   $("baseNet").textContent = money(data.net);
 }
 
-/* =========================
-   Save shift
-========================= */
-
+// 11) حفظ بيانات الوردية في الخادم
 async function saveShift() {
   // لا نحسب تلقائيًا عند الحفظ.
   if (!lastCalculation) {
@@ -711,6 +694,7 @@ async function saveShift() {
 
   const payload = {
     action: "createShift",
+
     employeeCode: $("employee").value,
 
     attendanceRecordKey: getRecordKey(lastCalculation.attendance),
@@ -749,50 +733,7 @@ async function saveShift() {
   }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* =========================
-   Helpers
-========================= */
-
+// 12) الوظائف المساعدة
 function getArray(result) {
   if (Array.isArray(result)) return result;
 
@@ -863,10 +804,16 @@ function getPunchTime(punch) {
 
 function formatDateForApi(date) {
   const year = date.getFullYear();
+
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
 
   return `${year}-${month}-${day}`;
+}
+
+// تحويل التاريخ إلى رقم يمثل الدقيقة، مع تجاهل الثواني والمللي ثانية.
+function getMinuteTimestamp(date) {
+  return Math.floor(date.getTime() / 60000);
 }
 
 function duration(minutes) {
@@ -928,10 +875,7 @@ function escapeHtml(value) {
   })[char]);
 }
 
-/* =========================
-   API
-========================= */
-
+// 13) الاتصال بالخادم عبر API
 async function apiGet(action, params = {}) {
   const query = new URLSearchParams({
     action,
@@ -953,9 +897,11 @@ async function apiGet(action, params = {}) {
 async function apiPost(payload) {
   const response = await fetch(API_URL, {
     method: "POST",
+
     headers: {
       "Content-Type": "text/plain;charset=utf-8"
     },
+
     body: JSON.stringify(payload)
   });
 
