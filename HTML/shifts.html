@@ -170,10 +170,25 @@
       <div class="calculate-area">
         <p>بعد تحديد البصمات وموعد الوردية، اضغط لحساب التفاصيل.</p>
 
-        <label class="double-late-option">
-          <input id="doubleLateDeduction" type="checkbox">
-          <span>مضاعفة خصم التأخير (× 2)</span>
+      <div class="deduction-options">
+        <label>
+          خصم التأخير
+          <select id="lateDeductionMode">
+            <option value="1">خصم عادي</option>
+            <option value="2">خصم مضاعف × 2</option>
+            <option value="0">بدون خصم</option>
+          </select>
         </label>
+
+        <label>
+          خصم الانصراف المبكر
+          <select id="earlyDeductionMode">
+            <option value="1">خصم عادي</option>
+            <option value="2">خصم مضاعف × 2</option>
+            <option value="0">بدون خصم</option>
+          </select>
+        </label>
+      </div>
 
         <button id="calculateBtn" class="primary-btn" type="button">
           حساب الوردية
@@ -238,3 +253,30 @@
 
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
