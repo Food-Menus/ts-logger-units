@@ -1,4 +1,3 @@
-
 /* ==========================================
    TS LOGGER - EDIT SHIFTS
 ========================================== */
@@ -10,7 +9,6 @@
 
 const APP_CONFIG = {
 
-  // ضع رابط Google Apps Script الخاص بمشروع الورديات هنا
   SHIFTS_API_URL: "https://script.google.com/macros/s/AKfycbzEnBOD4FlLb8KR3aEHnO3nIcIqlrB2WNQgE1MFO-BK5nkqa9njT-4n61NVyH1yoSoD/exec"
 
 };
@@ -59,7 +57,8 @@ const state = {
   shifts: [],
   selectedShift: null,
   searching: false,
-  saving: false
+  saving: false,
+  deleting: false
 
 };
 
@@ -198,6 +197,28 @@ async function apiRequest(action, payload = null) {
   }
 
 
+  else if (action === "deleteShift") {
+
+    response = await fetch(apiUrl, {
+
+      method: "POST",
+
+      redirect: "follow",
+
+      headers: {
+        "Content-Type": "text/plain;charset=utf-8"
+      },
+
+      body: JSON.stringify({
+        action: "deleteShift",
+        ShiftID: payload.ShiftID
+      })
+
+    });
+
+  }
+
+
   else {
 
     throw new Error("Unsupported API action.");
@@ -284,7 +305,7 @@ async function searchShifts() {
 
     elements.resultsBody.innerHTML = `
       <tr>
-        <td colspan="7" class="empty-state">
+        <td colspan="8" class="empty-state">
           جاري تحميل النتائج...
         </td>
       </tr>
@@ -403,13 +424,38 @@ function renderSearchResults() {
         </td>
 
         <td>
-          <button
-            type="button"
-            class="select-btn"
-            data-index="${index}"
-          >
-            تعديل
-          </button>
+          ${
+            Number(shift.TransactionCount) > 0
+              ? `<span class="transaction-info">بها ${escapeHTML(shift.TransactionCount)} معاملة: ${escapeHTML(
+                  Array.isArray(shift.TransactionTypes)
+                    ? shift.TransactionTypes.join("، ")
+                    : normalizeValue(shift.TransactionTypes)
+                )}</span>`
+              : `<span class="no-transactions">لا توجد تعاملات مالية</span>`
+          }
+        </td>
+
+        <td>
+          <div class="shift-actions">
+
+            <button
+              type="button"
+              class="select-btn"
+              data-index="${index}"
+            >
+              تعديل
+            </button>
+
+            <button
+              type="button"
+              class="delete-btn"
+              data-index="${index}"
+              ${state.deleting ? "disabled" : ""}
+            >
+              حذف
+            </button>
+
+          </div>
         </td>
 
       </tr>
@@ -434,7 +480,7 @@ function renderEmptyResults(message) {
 
   elements.resultsBody.innerHTML = `
     <tr>
-      <td colspan="7" class="empty-state">
+      <td colspan="8" class="empty-state">
         ${escapeHTML(message)}
       </td>
     </tr>
@@ -602,7 +648,6 @@ async function updateShift(event) {
     );
 
 
-    // Update the displayed row with the saved values.
     state.selectedShift.PlannedStartTime =
       plannedStartTime;
 
@@ -637,6 +682,110 @@ async function updateShift(event) {
 
     elements.saveBtn.disabled = false;
     elements.saveBtn.textContent = "حفظ التعديلات";
+
+  }
+
+}
+
+
+/* ==========================================
+   DELETE SHIFT WITH ITS TRANSACTIONS
+========================================== */
+
+async function deleteShift(index) {
+
+  const shift = state.shifts[index];
+
+  if (!shift || state.deleting) return;
+
+
+  const shiftId = normalizeValue(shift.ShiftID);
+
+  if (!shiftId) {
+
+    showMessage(
+      "رقم الوردية غير موجود.",
+      "error"
+    );
+
+    return;
+
+  }
+
+
+  const confirmed = window.confirm(
+    "سيتم حذف الوردية وجميع التعاملات المالية المرتبطة بها. لا يمكن التراجع عن هذا الإجراء. هل أنت متأكد؟"
+  );
+
+  if (!confirmed) return;
+
+
+  try {
+
+    state.deleting = true;
+
+    const buttons = elements.resultsBody.querySelectorAll(".delete-btn");
+
+    buttons.forEach(button => {
+
+      button.disabled = true;
+
+      if (button.dataset.index === String(index)) {
+        button.textContent = "جاري الحذف...";
+      }
+
+    });
+
+
+    const result = await apiRequest(
+      "deleteShift",
+      { ShiftID: shiftId }
+    );
+
+
+    const selectedShiftId = state.selectedShift
+      ? normalizeValue(state.selectedShift.ShiftID)
+      : "";
+
+
+    state.shifts = state.shifts.filter(item =>
+      normalizeValue(item.ShiftID) !== shiftId
+    );
+
+
+    if (selectedShiftId === shiftId) {
+      cancelEdit();
+    }
+
+
+    renderSearchResults();
+
+
+    showMessage(
+      result.message || "تم حذف الوردية وجميع تعاملاتها المالية بنجاح.",
+      "success"
+    );
+
+  }
+
+
+  catch (error) {
+
+    console.error("Delete Shift Error:", error);
+
+    showMessage(
+      error.message || "تعذر حذف الوردية.",
+      "error"
+    );
+
+  }
+
+
+  finally {
+
+    state.deleting = false;
+
+    renderSearchResults();
 
   }
 
@@ -688,16 +837,25 @@ elements.resultsBody.addEventListener(
   "click",
   event => {
 
-    const button = event.target.closest(
-      ".select-btn"
-    );
+    const deleteButton = event.target.closest(".delete-btn");
 
-    if (!button) return;
+    if (deleteButton) {
+
+      const index = Number(deleteButton.dataset.index);
+
+      deleteShift(index);
+
+      return;
+
+    }
 
 
-    const index = Number(
-      button.dataset.index
-    );
+    const selectButton = event.target.closest(".select-btn");
+
+    if (!selectButton) return;
+
+
+    const index = Number(selectButton.dataset.index);
 
     selectShift(index);
 
