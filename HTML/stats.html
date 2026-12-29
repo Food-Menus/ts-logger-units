@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>الإحصائيات والتقارير | TS-Logger</title>
+  <link rel="stylesheet" href="../CSS/stats.css">
+</head>
+<body>
+
+  <nav class="ts-navbar no-print">
+    <div class="ts-nav-container">
+      <a href="../index.html" class="ts-brand">
+        <span class="ts-brand-badge">TS</span>
+        <span>T.S Logger System</span>
+      </a>
+
+      <div class="ts-nav-links">
+        <a href="../index.html">الرئيسية</a>
+        <a href="employees.html">الموظفين</a>
+        <a href="fingerprints_up.html">رفع البصمات</a>
+        <a href="FingerprintReviews.html">مراجعة البصمات</a>
+        <a href="shifts.html">الورديات</a>
+        <a href="edit-shifts.html">تعديل الورديات</a>
+        <a href="transactions.html">التعاملات المالية</a>
+        <a href="invoice.html">كشف الحساب</a>
+        <a href="stats.html" class="active">الإحصائيات</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <span class="page-tag">ANALYTICS &amp; REPORTS</span>
+        <h1>لوحة الإحصائيات الشاملة</h1>
+        <p>تحليل تلقائي لساعات العمل، الالتزام، التأخير، الانصراف، والأمور المالية من Google Sheets مباشرة.</p>
+      </div>
+      <div class="header-actions no-print">
+        <button id="refreshBtn" class="primary-btn" type="button">تحديث البيانات</button>
+        <button id="printBtn" class="secondary-btn" type="button">طباعة التقرير</button>
+      </div>
+    </div>
+
+    <div id="message" class="message hidden"></div>
+
+    <!-- Filters -->
+    <section class="panel no-print">
+      <div class="section-heading">
+        <div>
+          <span class="section-number">01</span>
+          <h2>تصفية البيانات</h2>
+        </div>
+        <span id="dataStatus" class="results-count">جاري التحميل...</span>
+      </div>
+
+      <div class="form-grid filters-grid">
+        <div class="field">
+          <label for="dateFrom">من تاريخ</label>
+          <input type="date" id="dateFrom">
+        </div>
+
+        <div class="field">
+          <label for="dateTo">إلى تاريخ</label>
+          <input type="date" id="dateTo">
+        </div>
+
+        <div class="field">
+          <label for="employeeFilter">الموظف</label>
+          <select id="employeeFilter">
+            <option value="">كل الموظفين</option>
+          </select>
+        </div>
+
+        <div class="field filter-btn-field">
+          <button id="resetFiltersBtn" class="secondary-btn" type="button">إعادة ضبط الفلاتر</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Overall KPIs -->
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <span class="section-number">02</span>
+          <h2>الملخص العام</h2>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span>إجمالي الموظفين المسجلين</span>
+          <strong id="kpiEmployees">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span>إجمالي الورديات</span>
+          <strong id="kpiShifts">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span>إجمالي ساعات العمل الفعلية</span>
+          <strong id="kpiActualHours">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span>إجمالي الساعات المخططة</span>
+          <strong id="kpiPlannedHours">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span>إجمالي دقائق التأخير</span>
+          <strong id="kpiLateMinutes">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span>إجمالي خصم التأخير + المبكر</span>
+          <strong id="kpiDeductions">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span>إجمالي المكافآت</span>
+          <strong id="kpiBonus">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span>إجمالي الصافي النهائي</span>
+          <strong id="kpiNet">—</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- Leaders -->
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <span class="section-number">03</span>
+          <h2>أبرز التصنيفات (المتصدرون)</h2>
+        </div>
+      </div>
+
+      <div class="leaders-grid">
+        <div class="leader-card good">
+          <span class="leader-title">أكتر موظف شغال (ساعات فعلية)</span>
+          <strong id="topWorkerName">—</strong>
+          <small id="topWorkerMeta">—</small>
+        </div>
+
+        <div class="leader-card bad">
+          <span class="leader-title">أكتر موظف بيتأخر</span>
+          <strong id="topLateName">—</strong>
+          <small id="topLateMeta">—</small>
+        </div>
+
+        <div class="leader-card good">
+          <span class="leader-title">أكتر موظف بيجي بدري</span>
+          <strong id="topEarlyInName">—</strong>
+          <small id="topEarlyInMeta">—</small>
+        </div>
+
+        <div class="leader-card bad">
+          <span class="leader-title">أكتر موظف بينصرف بدري</span>
+          <strong id="topEarlyOutName">—</strong>
+          <small id="topEarlyOutMeta">—</small>
+        </div>
+
+        <div class="leader-card info">
+          <span class="leader-title">أكتر موظف بينصرف متأخر</span>
+          <strong id="topLateOutName">—</strong>
+          <small id="topLateOutMeta">—</small>
+        </div>
+
+        <div class="leader-card info">
+          <span class="leader-title">أكتر شيفت فيه عدد حضور</span>
+          <strong id="topShiftTime">—</strong>
+          <small id="topShiftMeta">—</small>
+        </div>
+      </div>
+    </section>
+
+    <!-- Weekly Stats -->
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <span class="section-number">04</span>
+          <h2>إجمالي ساعات الشغل لكل أسبوع</h2>
+        </div>
+        <span id="weeklyCount" class="results-count">0 أسبوع</span>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>الأسبوع (من - إلى)</th>
+              <th>عدد الورديات</th>
+              <th>الساعات الفعلية</th>
+              <th>الساعات المخططة</th>
+              <th>دقائق التأخير</th>
+              <th>انصراف مبكر (د)</th>
+              <th>إجمالي الصافي</th>
+            </tr>
+          </thead>
+          <tbody id="weeklyBody">
+            <tr><td colspan="7" class="empty-state">جاري تحميل البيانات...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Shift Attendance Stats -->
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <span class="section-number">05</span>
+          <h2>توزيع الحضور حسب وقت بداية الشيفت</h2>
+        </div>
+        <span id="shiftGroupsCount" class="results-count">0 شيفت</span>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>وقت بداية الشيفت</th>
+              <th>عدد الورديات (الحضور)</th>
+              <th>نسبة الحضور</th>
+              <th>إجمالي الساعات الفعلية</th>
+              <th>متوسط التأخير (د/وردية)</th>
+            </tr>
+          </thead>
+          <tbody id="shiftGroupsBody">
+            <tr><td colspan="5" class="empty-state">جاري تحميل البيانات...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Per Employee Stats -->
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <span class="section-number">06</span>
+          <h2>إحصائيات كل موظف</h2>
+        </div>
+        <span id="employeesCount" class="results-count">0 موظف</span>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>الكود</th>
+              <th>اسم الموظف</th>
+              <th>أجر الساعة</th>
+              <th>الورديات</th>
+              <th>ساعات فعلية</th>
+              <th>تأخير (د)</th>
+              <th>حضور بدري (د)</th>
+              <th>انصراف بدري (د)</th>
+              <th>انصراف متأخر (د)</th>
+              <th>المكافآت</th>
+              <th>السلف</th>
+              <th>الخصومات</th>
+              <th>الصافي النهائي</th>
+            </tr>
+          </thead>
+          <tbody id="employeesBody">
+            <tr><td colspan="13" class="empty-state">جاري تحميل البيانات...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="ts-footer no-print">
+    <div class="ts-footer-container">
+      <span>&copy; 2027 <strong>Techno Science</strong>. All rights reserved.</span>
+      <span>T.S Logger System</span>
+    </div>
+  </footer>
+
+  <script src="../JavaScript/stats.js"></script>
+</body>
+</html>
