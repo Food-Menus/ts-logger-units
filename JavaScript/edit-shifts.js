@@ -1,3 +1,4 @@
+
 /* ==========================================
    TS LOGGER - EDIT SHIFTS
 ========================================== */
@@ -44,6 +45,7 @@ const elements = {
   plannedStartTime: document.getElementById("plannedStartTime"),
   plannedHours: document.getElementById("plannedHours"),
   lateDeductionMode: document.getElementById("lateDeductionMode"),
+  earlyDeductionMode: document.getElementById("earlyDeductionMode"),
 
   saveBtn: document.getElementById("saveBtn"),
   cancelBtn: document.getElementById("cancelBtn")
@@ -124,7 +126,25 @@ function formatTime(value) {
 }
 
 
-function extractDeductionMode(shift) {
+function parseModeValue(raw) {
+
+  if (raw === undefined || raw === null || raw === "") return null;
+
+  const text = String(raw).trim().toLowerCase();
+
+  if (text === "0" || text === "none" || text === "بدون خصم") return 0;
+  if (text === "2" || text === "double" || text === "دوبل" || text === "مضاعف") return 2;
+  if (text === "1" || text === "normal" || text === "عادي") return 1;
+
+  const num = Number(raw);
+  if ([0, 1, 2].includes(num)) return num;
+
+  return null;
+
+}
+
+
+function extractLateDeductionMode(shift) {
 
   if (!shift || typeof shift !== "object") return 1;
 
@@ -136,25 +156,15 @@ function extractDeductionMode(shift) {
     shift.DeductionMode ??
     shift.deductionMode;
 
-  if (raw !== undefined && raw !== null && raw !== "") {
+  const parsed = parseModeValue(raw);
+  if (parsed !== null) return parsed;
 
-    const text = String(raw).trim().toLowerCase();
-
-    if (text === "0" || text === "none" || text === "بدون خصم") return 0;
-    if (text === "2" || text === "double" || text === "دوبل" || text === "مضاعف") return 2;
-    if (text === "1" || text === "normal" || text === "عادي") return 1;
-
-    const num = Number(raw);
-    if ([0, 1, 2].includes(num)) return num;
-
-  }
-
-  // استنتاج احتياطي إذا كان السيرفر يُرجع أرقام الخصم فقط دون عمود الوضع
   const rate = Number(shift.HourlyRate ?? shift.hourlyRate ?? 0);
   const lateMin = Number(shift.LateMinutes ?? shift.lateMinutes ?? 0);
   const lateDed = Number(shift.LateDeduction ?? shift.lateDeduction ?? 0);
 
-  if (rate > 0 && lateMin > 0 && lateDed > 0) {
+  if (rate > 0 && lateMin > 0) {
+    if (lateDed === 0) return 0;
     const unitDeduction = (rate / 60) * lateMin;
     const ratio = lateDed / unitDeduction;
     if (Math.abs(ratio - 2) < 0.15) return 2;
@@ -168,7 +178,7 @@ function extractDeductionMode(shift) {
 
 function extractEarlyDeductionMode(shift) {
 
-  if (!shift || typeof shift !== "object") return undefined;
+  if (!shift || typeof shift !== "object") return 1;
 
   const raw =
     shift.EarlyDeductionMode ??
@@ -176,10 +186,22 @@ function extractEarlyDeductionMode(shift) {
     shift.EarlyMultiplier ??
     shift.earlyMultiplier;
 
-  if (raw === undefined || raw === null || raw === "") return undefined;
+  const parsed = parseModeValue(raw);
+  if (parsed !== null) return parsed;
 
-  const num = Number(raw);
-  return [0, 1, 2].includes(num) ? num : raw;
+  const rate = Number(shift.HourlyRate ?? shift.hourlyRate ?? 0);
+  const earlyMin = Number(shift.EarlyLeaveMinutes ?? shift.earlyLeaveMinutes ?? 0);
+  const earlyDed = Number(shift.EarlyLeaveDeduction ?? shift.earlyLeaveDeduction ?? 0);
+
+  if (rate > 0 && earlyMin > 0) {
+    if (earlyDed === 0) return 0;
+    const unitDeduction = (rate / 60) * earlyMin;
+    const ratio = earlyDed / unitDeduction;
+    if (Math.abs(ratio - 2) < 0.15) return 2;
+    if (Math.abs(ratio - 1) < 0.15) return 1;
+  }
+
+  return 1;
 
 }
 
@@ -452,12 +474,9 @@ async function apiRequest(action, payload = null) {
       ShiftID: payload.ShiftID,
       PlannedStartTime: payload.PlannedStartTime,
       PlannedHours: payload.PlannedHours,
-      LateDeductionMode: payload.LateDeductionMode
+      LateDeductionMode: payload.LateDeductionMode,
+      EarlyDeductionMode: payload.EarlyDeductionMode
     };
-
-    if (payload.EarlyDeductionMode !== undefined) {
-      body.EarlyDeductionMode = payload.EarlyDeductionMode;
-    }
 
     response = await fetch(apiUrl, {
 
@@ -815,7 +834,11 @@ function selectShift(index) {
 
 
   elements.lateDeductionMode.value =
-    String(extractDeductionMode(shift));
+    String(extractLateDeductionMode(shift));
+
+
+  elements.earlyDeductionMode.value =
+    String(extractEarlyDeductionMode(shift));
 
 
   elements.editSection.hidden = false;
@@ -875,6 +898,11 @@ async function updateShift(event) {
   );
 
 
+  const earlyDeductionMode = Number(
+    elements.earlyDeductionMode.value
+  );
+
+
   if (!shiftID) {
 
     showMessage(
@@ -926,15 +954,24 @@ async function updateShift(event) {
   }
 
 
+  if (![0, 1, 2].includes(earlyDeductionMode)) {
+
+    showMessage(
+      "نظام خصم الانصراف المبكر غير صحيح.",
+      "error"
+    );
+
+    return;
+
+  }
+
+
   try {
 
     state.saving = true;
 
     elements.saveBtn.disabled = true;
     elements.saveBtn.textContent = "جاري الحفظ...";
-
-
-    const earlyDeductionMode = extractEarlyDeductionMode(state.selectedShift);
 
 
     const result = await apiRequest(
@@ -955,14 +992,25 @@ async function updateShift(event) {
     );
 
 
+    const updated = result.data || {};
+
     state.selectedShift.PlannedStartTime =
-      plannedStartTime;
+      updated.PlannedStartTime ?? plannedStartTime;
 
     state.selectedShift.PlannedHours =
-      plannedHours;
+      updated.PlannedHours ?? plannedHours;
+
+    state.selectedShift.LateDeduction =
+      updated.LateDeduction ?? state.selectedShift.LateDeduction;
+
+    state.selectedShift.EarlyLeaveDeduction =
+      updated.EarlyLeaveDeduction ?? state.selectedShift.EarlyLeaveDeduction;
 
     state.selectedShift.LateDeductionMode =
-      lateDeductionMode;
+      updated.LateDeductionMode ?? lateDeductionMode;
+
+    state.selectedShift.EarlyDeductionMode =
+      updated.EarlyDeductionMode ?? earlyDeductionMode;
 
 
     renderSearchResults();
@@ -1223,4 +1271,3 @@ elements.cancelBtn.addEventListener(
 
 
 loadShiftEmployees();
-   
