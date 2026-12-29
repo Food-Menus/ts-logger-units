@@ -82,6 +82,17 @@ function normalizeValue(value) {
 }
 
 
+function normalizeArabic(text) {
+
+  return normalizeValue(text)
+    .toLowerCase()
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه");
+
+}
+
+
 function escapeHTML(value) {
 
   return normalizeValue(value).replace(
@@ -173,6 +184,27 @@ function extractEarlyDeductionMode(shift) {
 }
 
 
+function extractEmployeeFromRow(row) {
+
+  if (!row || typeof row !== "object") return null;
+
+  const code = normalizeValue(
+    row.EmployeeCode ?? row.employeeCode ?? row.code ?? ""
+  );
+  const name = normalizeValue(
+    row.EmployeeName ?? row.employeeName ?? row.name ?? ""
+  );
+
+  if (!code && !name) return null;
+
+  return {
+    EmployeeCode: code,
+    EmployeeName: name
+  };
+
+}
+
+
 function loadCachedShiftEmployees() {
 
   try {
@@ -211,23 +243,13 @@ function cacheShiftEmployees(shifts, persist = true) {
   const map = new Map();
 
   state.shiftEmployees.forEach(emp => {
-    const code = normalizeValue(emp.EmployeeCode);
-    const name = normalizeValue(emp.EmployeeName);
-    if (!code && !name) return;
-    map.set(`${code}||${name}`, {
-      EmployeeCode: code,
-      EmployeeName: name
-    });
+    const clean = extractEmployeeFromRow(emp);
+    if (clean) map.set(`${clean.EmployeeCode}||${clean.EmployeeName}`, clean);
   });
 
-  shifts.forEach(shift => {
-    const code = normalizeValue(shift.EmployeeCode);
-    const name = normalizeValue(shift.EmployeeName);
-    if (!code && !name) return;
-    map.set(`${code}||${name}`, {
-      EmployeeCode: code,
-      EmployeeName: name
-    });
+  shifts.forEach(row => {
+    const clean = extractEmployeeFromRow(row);
+    if (clean) map.set(`${clean.EmployeeCode}||${clean.EmployeeName}`, clean);
   });
 
   state.shiftEmployees = Array.from(map.values());
@@ -268,25 +290,26 @@ async function loadShiftEmployees() {
 
   const attempts = [
     { action: "shiftEmployees" },
-    { action: "searchShifts", q: "" },
+    { action: "searchShifts", q: " " },
+    { action: "searchShifts", q: "*" },
     { action: "shifts" }
   ];
 
   for (const params of attempts) {
     try {
       const result = await fetchJsonAction(params);
-      if (!result) continue;
+      if (!result || result.success === false) continue;
 
       const list = Array.isArray(result)
         ? result
-        : (result?.data || result?.employees || result?.shifts || result?.records || []);
+        : (result.data || result.employees || result.shifts || result.records || []);
 
       if (Array.isArray(list) && list.length > 0) {
         cacheShiftEmployees(list, true);
         return;
       }
     } catch {
-      // جرّب المسار التالي
+      // جرّب المحاولة التالية
     }
   }
 
@@ -337,16 +360,26 @@ function hideSuggestions() {
 
 function renderSuggestions() {
 
-  const query = normalizeValue(elements.searchInput.value).toLowerCase();
+  const query = normalizeArabic(elements.searchInput.value);
 
   if (!query) {
     hideSuggestions();
     return;
   }
 
+  if (state.shiftEmployees.length === 0) {
+    elements.searchSuggestions.innerHTML = `
+      <div class="search-no-results">
+        قائمة أصحاب الورديات فارغة بعد — اضغط بحث مرة واحدة لتحديثها.
+      </div>
+    `;
+    elements.searchSuggestions.hidden = false;
+    return;
+  }
+
   const matches = state.shiftEmployees.filter(emp => {
-    const name = normalizeValue(emp.EmployeeName).toLowerCase();
-    const code = normalizeValue(emp.EmployeeCode).toLowerCase();
+    const name = normalizeArabic(emp.EmployeeName);
+    const code = normalizeArabic(emp.EmployeeCode);
     return name.startsWith(query) || code.startsWith(query);
   }).slice(0, 20);
 
@@ -1190,3 +1223,4 @@ elements.cancelBtn.addEventListener(
 
 
 loadShiftEmployees();
+   
