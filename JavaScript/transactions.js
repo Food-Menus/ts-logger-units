@@ -12,7 +12,7 @@ document.addEventListener("DOMContentLoaded", init);
 async function init() {
   $("shiftDate").value = new Date().toISOString().slice(0, 10);
 
-  $("shiftDate").addEventListener("change", loadShifts);
+  $("shiftDate").addEventListener("change", () => loadShifts(false));
   $("employeeSearch").addEventListener("input", searchEmployees);
   $("employeeSuggestions").addEventListener("click", selectEmployee);
   $("shiftSelect").addEventListener("change", onShiftChange);
@@ -34,22 +34,25 @@ async function init() {
   });
 
   onTypeChange();
-  await loadShifts();
+  await loadShifts(true);
 }
 
 // ========================================
 // LOAD SHIFTS
 // ========================================
 
-async function loadShifts() {
+async function loadShifts(isInitialLoad = false) {
   const date = $("shiftDate").value;
   if (!date) return;
+
+  hideMessage();
 
   shifts = [];
   visibleEmployees = [];
 
   $("employeeSearch").value = "";
   $("employeeSearch").disabled = true;
+  $("employeeSearch").placeholder = "جاري تحضير البيانات...";
 
   $("employeeSuggestions").innerHTML = "";
   $("employeeSuggestions").classList.add("hidden");
@@ -64,15 +67,22 @@ async function loadShifts() {
     const result = await apiGet("shifts", { date });
     shifts = getArray(result);
 
-    $("employeeSearch").disabled = false;
-
     if (!shifts.length) {
+      $("employeeSearch").disabled = true;
+      $("employeeSearch").placeholder = "لا توجد ورديات في هذا التاريخ";
+
       $("shiftSelect").innerHTML =
         '<option value="">لا توجد ورديات في هذا التاريخ</option>';
 
-      showMessage("لا توجد ورديات في التاريخ المحدد.", "error");
+      if (!isInitialLoad) {
+        showMessage("لا توجد ورديات في التاريخ المحدد.", "error");
+      }
       return;
     }
+
+    hideMessage();
+    $("employeeSearch").disabled = false;
+    $("employeeSearch").placeholder = "اكتب اسم الموظف أو الكود...";
 
     $("shiftSelect").innerHTML =
       '<option value="">اختر الموظف أولًا</option>';
@@ -81,6 +91,8 @@ async function loadShifts() {
     showMessage(error.message, "error");
 
     $("employeeSearch").disabled = true;
+    $("employeeSearch").placeholder = "تعذر تحميل البيانات";
+
     $("shiftSelect").innerHTML =
       '<option value="">تعذر تحميل الورديات</option>';
   }
@@ -651,6 +663,13 @@ function showMessage(message, type) {
 
   box.textContent = message;
   box.className = `message ${type}`;
+}
+
+function hideMessage() {
+  const box = $("message");
+
+  box.textContent = "";
+  box.className = "message hidden";
 }
 
 function escapeHtml(value) {
