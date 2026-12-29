@@ -737,7 +737,10 @@ async function saveShift() {
     );
 
     clearCalculation();
-
+// إرجاع اختيارات الخصم للوضع الافتراضي (خصم مضاعف × 2)
+    $("lateDeductionMode").value = "2";
+    $("earlyDeductionMode").value = "2";
+    
     await onEmployeeChange();
 
   } catch (error) {
@@ -944,3 +947,14 @@ async function apiPost(payload) {
 
   return data;
 }
+
+
+
+
+
+
+
+
+
+
+saveShift
