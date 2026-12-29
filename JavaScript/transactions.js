@@ -1,4 +1,3 @@
-
 const API_URL = "https://script.google.com/macros/s/AKfycbzEnBOD4FlLb8KR3aEHnO3nIcIqlrB2WNQgE1MFO-BK5nkqa9njT-4n61NVyH1yoSoD/exec";
 
 const $ = id => document.getElementById(id);
@@ -271,12 +270,16 @@ async function loadTransactions() {
   }
 }
 
+function supportsTimeUnits(type) {
+  return type === "DISCOUNT" || type === "BONUS";
+}
+
 function onTypeChange() {
   const type = $("transactionType").value;
   const unitField = $("unitField");
   const unit = $("unit");
 
-  if (type === "DISCOUNT") {
+  if (supportsTimeUnits(type)) {
     unitField.classList.remove("hidden");
     unit.disabled = false;
   } else {
@@ -306,7 +309,7 @@ function updatePreview() {
 
   let amount = value;
 
-  if (type === "DISCOUNT") {
+  if (supportsTimeUnits(type)) {
     if (unit === "MINUTE") amount = value * rate / 60;
     if (unit === "HOUR") amount = value * rate;
   }
@@ -323,7 +326,7 @@ async function saveTransaction() {
 
   const id = $("transactionId").value;
   const type = $("transactionType").value;
-  const unit = type === "DISCOUNT" ? $("unit").value : "AMOUNT";
+  const unit = supportsTimeUnits(type) ? $("unit").value : "AMOUNT";
   const value = Number($("value").value);
   const reason = $("reason").value.trim();
 
