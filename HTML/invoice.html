@@ -424,8 +424,7 @@
   <!-- السكربت الأساسي للنظام -->
   <script src="../JavaScript/invoice.js"></script>
 
-  <!-- سكربت المواءمة البصرية، تجاهل أيام الغياب، دمج الإضافي والحوافز، وتصدير PNG و Excel -->
-  <script>
+<script>
     (function () {
       const startInput = document.getElementById('startDate');
       const endInput = document.getElementById('endDate');
@@ -437,31 +436,36 @@
       const captureArea = document.getElementById('slipCaptureArea');
       const ignoreAbsenceCheck = document.getElementById('ignoreAbsenceCheck');
 
-      function formatDateSlash(val) {
-        if (!val) return '—';
-        return val.replace(/-/g, '/');
+      const EXCEL_PROTECT_PASS = 'TS_READONLY_2027';
+
+      /* =========================================
+         ROUNDING & HOURS HELPERS
+      ========================================= */
+      function roundSalaryTo5Or10(value) {
+        const val = Number(value);
+        if (!Number.isFinite(val)) return 0;
+        const sign = val < 0 ? -1 : 1;
+        const absVal = Math.abs(val);
+        const base = Math.floor(absVal / 5) * 5;
+        const rem = absVal - base;
+        // حتى 2.5 للأقل، ومن 2.55 / 2.6 للأعلى (مثال: 82.5 -> 80 ، 82.55/82.6/83 -> 85)
+        const rounded = rem >= 2.55 ? base + 5 : base;
+        return sign * rounded;
       }
 
-      function syncDates() {
-        dispStart.textContent = formatDateSlash(startInput.value);
-        dispEnd.textContent = formatDateSlash(endInput.value);
+      function formatHoursToClock(hoursValue) {
+        const val = Number(hoursValue);
+        if (!Number.isFinite(val) || val === 0) return '-';
+        const sign = val < 0 ? '-' : '';
+        const totalMinutes = Math.round(Math.abs(val) * 60);
+        const h = Math.floor(totalMinutes / 60);
+        const m = totalMinutes % 60;
+        return `${sign}${h}:${String(m).padStart(2, '0')}`;
       }
-
-      startInput.addEventListener('change', syncDates);
-      endInput.addEventListener('change', syncDates);
-      document.getElementById('generateBtn').addEventListener('click', syncDates);
-
-      // مزامنة تفعيل أزرار PNG و Excel مع زر الطباعة
-      const btnObserver = new MutationObserver(() => {
-        const isDisabled = printBtn.disabled;
-        exportPngBtn.disabled = isDisabled;
-        exportExcelBtn.disabled = isDisabled;
-      });
-      btnObserver.observe(printBtn, { attributes: true, attributeFilter: ['disabled'] });
 
       function parseNumeric(txt) {
         if (!txt) return 0;
-        const clean = txt.replace(/,/g, '').replace(/جنيه|ج\.م/g, '').trim();
+        const clean = String(txt).replace(/,/g, '').replace(/جنيه|ج\.م/g, '').trim();
         if (clean === '-' || clean === '—' || clean === '') return 0;
         const n = parseFloat(clean);
         return isNaN(n) ? 0 : n;
@@ -471,95 +475,166 @@
         return num === 0 ? '-' : num.toFixed(2);
       }
 
-      // معالجة الجدول: تجاهل الغياب + دمج الإضافي (index 8) والحوافز (index 9) + تنسيق الأصفار
-function formatSlipTable() {
-  const ignoreAbsence = ignoreAbsenceCheck ? ignoreAbsenceCheck.checked : true;
-  const shiftRows = document.querySelectorAll('#shiftsTable tr');
-  const totalRows = document.querySelectorAll('#invoiceTotals tr');
-
-  shiftRows.forEach(tr => {
-    const cells = tr.children;
-
-    if (ignoreAbsence && cells.length >= 3) {
-      const statusText = cells[2].textContent.trim();
-      if (statusText.includes('غياب') || statusText === 'غائب') {
-        tr.remove();
-        return;
+      function formatDateSlash(val) {
+        if (!val) return '—';
+        return val.replace(/-/g, '/');
       }
-    }
 
-    if (cells.length === 14 && !tr.dataset.merged) {
-      const overtimeVal = parseNumeric(cells[8].textContent);
-      const bonusVal = parseNumeric(cells[9].textContent);
-      const combined = overtimeVal + bonusVal;
+      function syncDates() {
+        if (dispStart && startInput) dispStart.textContent = formatDateSlash(startInput.value);
+        if (dispEnd && endInput) dispEnd.textContent = formatDateSlash(endInput.value);
+      }
 
-      cells[8].textContent = formatCellVal(combined);
-      cells[9].remove();
-      tr.dataset.merged = 'true';
-    }
+      startInput?.addEventListener('change', syncDates);
+      endInput?.addEventListener('change', syncDates);
+      document.getElementById('generateBtn')?.addEventListener('click', syncDates);
 
-    if (cells.length === 1 && cells[0].getAttribute('colspan') === '14') {
-      cells[0].setAttribute('colspan', '13');
-    }
+      const btnObserver = new MutationObserver(() => {
+        if (!printBtn) return;
+        const isDisabled = printBtn.disabled;
+        if (exportPngBtn) exportPngBtn.disabled = isDisabled;
+        if (exportExcelBtn) exportExcelBtn.disabled = isDisabled;
+      });
+      if (printBtn) {
+        btnObserver.observe(printBtn, { attributes: true, attributeFilter: ['disabled'] });
+      }
 
-    if (cells.length === 13) {
-      for (let i = 7; i < 13; i++) {
-        const txt = cells[i].textContent.trim();
-        if (txt === '0' || txt === '0.00' || txt === '0.00 جنيه' || txt === '0.00 ج.م') {
-          cells[i].textContent = '-';
-        } else if (txt.includes('جنيه') || txt.includes('ج.م')) {
-          cells[i].textContent = txt.replace(/جنيه|ج\.م/g, '').trim();
+      /* =========================================
+         SLIP TABLE FORMATTING (HOURS + NET ROUND)
+      ========================================= */
+      function formatSlipTable() {
+        const ignoreAbsence = ignoreAbsenceCheck ? ignoreAbsenceCheck.checked : true;
+        const shiftRows = document.querySelectorAll('#shiftsTable tr');
+        const totalRows = document.querySelectorAll('#invoiceTotals tr');
+
+        shiftRows.forEach(tr => {
+          const cells = tr.children;
+
+          if (ignoreAbsence && cells.length >= 3) {
+            const statusText = cells[2].textContent.trim();
+            if (statusText.includes('غياب') || statusText === 'غائب') {
+              tr.remove();
+              return;
+            }
+          }
+
+          if (cells.length === 14 && !tr.dataset.merged) {
+            const overtimeVal = parseNumeric(cells[8].textContent);
+            const bonusVal = parseNumeric(cells[9].textContent);
+            const combined = overtimeVal + bonusVal;
+
+            cells[8].textContent = formatCellVal(combined);
+            cells[9].remove();
+            tr.dataset.merged = 'true';
+          }
+
+          if (cells.length === 1 && cells[0].getAttribute('colspan') === '14') {
+            cells[0].setAttribute('colspan', '13');
+          }
+
+          if (cells.length === 13) {
+            // تحويل عمودَي الساعات (5: عدد ساعات، 6: عدد س الوردية) إلى H:MM
+            [5, 6].forEach(idx => {
+              const hNum = parseNumeric(cells[idx].textContent);
+              cells[idx].textContent = formatHoursToClock(hNum);
+            });
+
+            for (let i = 7; i < 13; i++) {
+              const txt = cells[i].textContent.trim();
+              if (txt === '0' || txt === '0.00' || txt === '0.00 جنيه' || txt === '0.00 ج.م') {
+                cells[i].textContent = '-';
+              } else if (txt.includes('جنيه') || txt.includes('ج.م')) {
+                cells[i].textContent = txt.replace(/جنيه|ج\.م/g, '').trim();
+              }
+            }
+          }
+        });
+
+        totalRows.forEach(tr => {
+          const cells = tr.children;
+          if (cells.length === 1 && cells[0].getAttribute('colspan') === '14') {
+            cells[0].setAttribute('colspan', '13');
+          }
+
+          if (cells.length === 9) {
+            // في صف الإجمالي: الخلية 1 (عدد ساعات) والخلية 2 (عدد س الوردية)
+            [1, 2].forEach(idx => {
+              const hNum = parseNumeric(cells[idx].textContent);
+              cells[idx].textContent = formatHoursToClock(hNum);
+            });
+
+            for (let i = 3; i < cells.length; i++) {
+              const txt = cells[i].textContent.trim();
+              if (txt === '0' || txt === '0.00' || txt === '0.00 جنيه' || txt === '0.00 ج.م') {
+                cells[i].textContent = '-';
+              } else if (txt.includes('جنيه') || txt.includes('ج.م')) {
+                cells[i].textContent = txt.replace(/جنيه|ج\.م/g, '').trim();
+              }
+            }
+          }
+        });
+
+        ['hourlyRate', 'totalEntitlements', 'totalDeductions'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el && (el.textContent.includes('جنيه') || el.textContent.includes('ج.م'))) {
+            el.textContent = el.textContent.replace(/جنيه|ج\.م/g, '').trim();
+          }
+        });
+
+        const netEl = document.getElementById('netSalary');
+        if (netEl && window.currentInvoice && window.currentInvoice.totals) {
+          const rawNet = Number(window.currentInvoice.totals.netSalary || 0);
+          const roundedNet = roundSalaryTo5Or10(rawNet);
+          netEl.textContent = roundedNet.toFixed(2);
+          netEl.title = `الصافي الدقيق قبل التقريب: ${rawNet.toFixed(2)}`;
+        }
+
+        const absEl = document.getElementById('absentDays');
+        if (absEl) {
+          if (ignoreAbsence || absEl.textContent.trim() === '0' || absEl.textContent.trim() === 'غير متاح') {
+            absEl.textContent = '-';
+          }
         }
       }
-    }
-  });
 
-  totalRows.forEach(tr => {
-    const cells = tr.children;
-    if (cells.length === 1 && cells[0].getAttribute('colspan') === '14') {
-      cells[0].setAttribute('colspan', '13');
-    }
-
-    // في صف الإجمالي: الخلية 0 هي colspan="5"، والباقي يبدأ من index 1 (عدد ساعات)
-    if (cells.length === 9) {
-      for (let i = 3; i < cells.length; i++) {
-        const txt = cells[i].textContent.trim();
-        if (txt === '0' || txt === '0.00' || txt === '0.00 جنيه' || txt === '0.00 ج.م') {
-          cells[i].textContent = '-';
-        } else if (txt.includes('جنيه') || txt.includes('ج.م')) {
-          cells[i].textContent = txt.replace(/جنيه|ج\.م/g, '').trim();
-        }
-      }
-    }
-  });
-
-  ['hourlyRate', 'totalEntitlements', 'totalDeductions', 'netSalary'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el && (el.textContent.includes('جنيه') || el.textContent.includes('ج.م'))) {
-      el.textContent = el.textContent.replace(/جنيه|ج\.م/g, '').trim();
-    }
-  });
-
-  const absEl = document.getElementById('absentDays');
-  if (absEl) {
-    if (ignoreAbsence || absEl.textContent.trim() === '0' || absEl.textContent.trim() === 'غير متاح') {
-      absEl.textContent = '-';
-    }
-  }
-}
       const panelObserver = new MutationObserver(() => {
         panelObserver.disconnect();
         formatSlipTable();
-        panelObserver.observe(captureArea, { childList: true, subtree: true, characterData: true });
+        if (captureArea) {
+          panelObserver.observe(captureArea, { childList: true, subtree: true, characterData: true });
+        }
       });
-      panelObserver.observe(captureArea, { childList: true, subtree: true, characterData: true });
-
-      if (ignoreAbsenceCheck) {
-        ignoreAbsenceCheck.addEventListener('change', formatSlipTable);
+      if (captureArea) {
+        panelObserver.observe(captureArea, { childList: true, subtree: true, characterData: true });
       }
 
-      // 1. تصدير صورة PNG مطابقة للصورة بالملي
-      exportPngBtn.addEventListener('click', async () => {
+      ignoreAbsenceCheck?.addEventListener('change', formatSlipTable);
+
+      /* =========================================
+         READ-ONLY EXCEL PROTECTION HELPER
+      ========================================= */
+      async function protectWorksheetReadOnly(ws) {
+        if (typeof ws.protect === 'function') {
+          await ws.protect(EXCEL_PROTECT_PASS, {
+            selectLockedCells: true,
+            selectUnlockedCells: false,
+            sort: false,
+            autoFilter: false,
+            formatCells: false,
+            formatColumns: false,
+            formatRows: false,
+            insertColumns: false,
+            insertRows: false,
+            deleteColumns: false,
+            deleteRows: false
+          });
+        }
+      }
+
+      /* =========================================
+         PNG EXPORT
+      ========================================= */
+      exportPngBtn?.addEventListener('click', async () => {
         if (typeof html2canvas === 'undefined') {
           alert('مكتبة html2canvas غير محملة');
           return;
@@ -584,22 +659,10 @@ function formatSlipTable() {
         }
       });
 
-      // 2. تصدير Excel بنفس الشكل والتنسيق (13 عمود بعد دمج الإضافي والحوافز)
-      const EXCEL_COL_WIDTHS = [
-        13, // A: التاريخ
-        10, // B: اليوم
-        10, // C: الحالة
-        11, // D: الحضور
-        11, // E: الانصراف
-        11, // F: عدد ساعات
-        13, // G: عدد س الوردية
-        13, // H: قيمة الوردية
-        13, // I: اضافي وحوافز
-        10, // J: التأخير
-        12, // K: انصراف مبكر
-        10, // L: سلف
-        10  // M: خصم
-      ];
+      /* =========================================
+         SINGLE INVOICE EXCEL EXPORT (READ-ONLY)
+      ========================================= */
+      const EXCEL_COL_WIDTHS = [13, 10, 10, 11, 11, 11, 13, 13, 13, 10, 12, 10, 10];
 
       function fontStyle(size, bold = false, argb = 'FF000000') {
         return { name: 'Arial', size, bold, color: { argb } };
@@ -612,13 +675,14 @@ function formatSlipTable() {
 
       function parseNumOrDash(txt) {
         if (!txt) return '-';
-        const cleaned = txt.replace(/,/g, '').replace(/جنيه|ج\.م/g, '').trim();
+        const cleaned = String(txt).replace(/,/g, '').replace(/جنيه|ج\.م/g, '').trim();
         if (cleaned === '-' || cleaned === '—' || cleaned === '') return '-';
+        if (/^-?\d+:\d{2}$/.test(cleaned)) return cleaned;
         const n = parseFloat(cleaned);
         return isNaN(n) ? cleaned : n;
       }
 
-      exportExcelBtn.addEventListener('click', async () => {
+      exportExcelBtn?.addEventListener('click', async () => {
         if (typeof ExcelJS === 'undefined') {
           alert('مكتبة ExcelJS غير محملة');
           return;
@@ -633,9 +697,11 @@ function formatSlipTable() {
         const hourlyRate = parseNumOrDash(document.getElementById('hourlyRate')?.textContent);
         const totalEnt = parseNumOrDash(document.getElementById('totalEntitlements')?.textContent);
         const totalDed = parseNumOrDash(document.getElementById('totalDeductions')?.textContent);
-        const netSalary = parseNumOrDash(document.getElementById('netSalary')?.textContent);
+        const rawNet = window.currentInvoice?.totals?.netSalary ?? parseNumeric(document.getElementById('netSalary')?.textContent);
+        const roundedNet = roundSalaryTo5Or10(rawNet);
 
         const wb = new ExcelJS.Workbook();
+        wb.calcProperties.fullCalcOnLoad = true;
         const ws = wb.addWorksheet('كشف حساب', {
           views: [{ rightToLeft: true }],
           pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
@@ -645,7 +711,6 @@ function formatSlipTable() {
           ws.getColumn(idx + 1).width = w;
         });
 
-        // الصف 1: التواريخ في المنتصف
         ws.getRow(1).height = 22;
         ws.mergeCells('D1:E1');
         ws.getCell('D1').value = 'من تاريخ :';
@@ -667,7 +732,6 @@ function formatSlipTable() {
         ws.getCell('J1').font = fontStyle(11, false);
         ws.getCell('J1').alignment = { horizontal: 'center', vertical: 'middle' };
 
-        // الصف 2: اسم الموظف يمين
         ws.getRow(2).height = 26;
         ws.mergeCells('A2:B2');
         ws.getCell('A2').value = 'الموظف :';
@@ -679,7 +743,6 @@ function formatSlipTable() {
         ws.getCell('C2').font = fontStyle(14, true);
         ws.getCell('C2').alignment = { horizontal: 'right', vertical: 'middle' };
 
-        // الصف 3: رأس الجدول (13 عمود)
         const headers = [
           'التاريخ', 'اليوم', 'الحالة', 'الحضور', 'الانصراف',
           'عدد ساعات', 'عدد س الوردية', 'قيمة الوردية', 'اضافي وحوافز',
@@ -696,7 +759,6 @@ function formatSlipTable() {
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE9E9E9' } };
         });
 
-        // صفوف البيانات
         let rowNum = 4;
         document.querySelectorAll('#shiftsTable tr').forEach(tr => {
           const cells = Array.from(tr.children);
@@ -705,14 +767,14 @@ function formatSlipTable() {
             excelRow.height = 20;
             cells.forEach((td, colIdx) => {
               const raw = td.textContent.trim();
-              const isTextCol = colIdx <= 4;
+              const isTextCol = colIdx <= 6;
               const val = isTextCol ? (raw || '-') : parseNumOrDash(raw);
               const c = excelRow.getCell(colIdx + 1);
               c.value = val;
               c.font = fontStyle(10, false);
               c.alignment = { horizontal: 'center', vertical: 'middle' };
               c.border = thinBorder();
-              if (typeof val === 'number' && colIdx >= 5) {
+              if (typeof val === 'number' && colIdx >= 7) {
                 c.numFmt = '0.00';
               }
             });
@@ -720,97 +782,66 @@ function formatSlipTable() {
           }
         });
 
-        // صف الإجماليات
         const footCells = Array.from(document.querySelectorAll('#invoiceTotals tr:first-child td, #invoiceTotals tr:first-child th'));
         if (footCells.length === 13) {
           const footRow = ws.getRow(rowNum);
           footRow.height = 22;
           footCells.forEach((td, colIdx) => {
             const raw = td.textContent.trim();
-            const val = colIdx <= 4 ? (raw || '') : parseNumOrDash(raw);
+            const val = colIdx <= 6 ? (raw || '') : parseNumOrDash(raw);
             const c = footRow.getCell(colIdx + 1);
             c.value = val;
             c.font = fontStyle(10, true);
             c.alignment = { horizontal: 'center', vertical: 'middle' };
             c.border = thinBorder();
-            if (typeof val === 'number' && colIdx >= 5) {
+            if (typeof val === 'number' && colIdx >= 7) {
               c.numFmt = '0.00';
             }
           });
           rowNum++;
         }
 
-        // الملخص السفلي (3 أعمدة)
         ws.getRow(rowNum).height = 8;
         const sRow1 = rowNum + 1;
         const sRow2 = rowNum + 2;
         const sRow3 = rowNum + 3;
 
-        ws.getRow(sRow1).height = 22;
-        ws.getRow(sRow2).height = 22;
-        ws.getRow(sRow3).height = 25;
-
-        // اليمين: الحضور والغياب
         ws.mergeCells(`A${sRow1}:B${sRow1}`);
         ws.getCell(`A${sRow1}`).value = 'عدد ايام الحضور:';
-        ws.getCell(`A${sRow1}`).font = fontStyle(11, true);
-        ws.getCell(`A${sRow1}`).alignment = { horizontal: 'right', vertical: 'middle' };
         ws.getCell(`C${sRow1}`).value = attDays;
-        ws.getCell(`C${sRow1}`).font = fontStyle(11, true);
-        ws.getCell(`C${sRow1}`).alignment = { horizontal: 'center', vertical: 'middle' };
 
         ws.mergeCells(`A${sRow2}:B${sRow2}`);
         ws.getCell(`A${sRow2}`).value = 'عدد ايام الغياب:';
-        ws.getCell(`A${sRow2}`).font = fontStyle(11, true);
-        ws.getCell(`A${sRow2}`).alignment = { horizontal: 'right', vertical: 'middle' };
         ws.getCell(`C${sRow2}`).value = absDays;
-        ws.getCell(`C${sRow2}`).font = fontStyle(11, true);
-        ws.getCell(`C${sRow2}`).alignment = { horizontal: 'center', vertical: 'middle' };
 
-        // الوسط: قيمة ساعة الموظف
         ws.mergeCells(`E${sRow1}:G${sRow1}`);
         ws.getCell(`E${sRow1}`).value = 'قيمة ساعة الموظف :';
-        ws.getCell(`E${sRow1}`).font = fontStyle(11, true);
-        ws.getCell(`E${sRow1}`).alignment = { horizontal: 'right', vertical: 'middle' };
         ws.getCell(`H${sRow1}`).value = hourlyRate;
-        ws.getCell(`H${sRow1}`).font = fontStyle(11, true);
-        ws.getCell(`H${sRow1}`).alignment = { horizontal: 'center', vertical: 'middle' };
-        if (typeof hourlyRate === 'number') ws.getCell(`H${sRow1}`).numFmt = '#,##0.00';
 
-        // اليسار: الاستحقاقات والاستقطاعات والصافي
         ws.mergeCells(`J${sRow1}:K${sRow1}`);
         ws.getCell(`J${sRow1}`).value = 'اجمالي الاستحقاقات :';
-        ws.getCell(`J${sRow1}`).font = fontStyle(12, true);
-        ws.getCell(`J${sRow1}`).alignment = { horizontal: 'right', vertical: 'middle' };
         ws.mergeCells(`L${sRow1}:M${sRow1}`);
         ws.getCell(`L${sRow1}`).value = totalEnt;
-        ws.getCell(`L${sRow1}`).font = fontStyle(12, true);
-        ws.getCell(`L${sRow1}`).alignment = { horizontal: 'center', vertical: 'middle' };
-        if (typeof totalEnt === 'number') ws.getCell(`L${sRow1}`).numFmt = '#,##0.00';
 
         ws.mergeCells(`J${sRow2}:K${sRow2}`);
         ws.getCell(`J${sRow2}`).value = 'اجمالي الاستقطاعات :';
-        ws.getCell(`J${sRow2}`).font = fontStyle(12, true);
-        ws.getCell(`J${sRow2}`).alignment = { horizontal: 'right', vertical: 'middle' };
         ws.mergeCells(`L${sRow2}:M${sRow2}`);
         ws.getCell(`L${sRow2}`).value = totalDed;
-        ws.getCell(`L${sRow2}`).font = fontStyle(12, true);
-        ws.getCell(`L${sRow2}`).alignment = { horizontal: 'center', vertical: 'middle' };
-        if (typeof totalDed === 'number') ws.getCell(`L${sRow2}`).numFmt = '#,##0.00';
 
         ws.mergeCells(`J${sRow3}:K${sRow3}`);
         ws.getCell(`J${sRow3}`).value = 'الصـــــــــــــافى :';
-        ws.getCell(`J${sRow3}`).font = fontStyle(13, true);
-        ws.getCell(`J${sRow3}`).alignment = { horizontal: 'right', vertical: 'middle' };
         ws.mergeCells(`L${sRow3}:M${sRow3}`);
-        ws.getCell(`L${sRow3}`).value = netSalary;
-        ws.getCell(`L${sRow3}`).font = fontStyle(13, true);
-        ws.getCell(`L${sRow3}`).alignment = { horizontal: 'center', vertical: 'middle' };
-        ws.getCell(`J${sRow3}`).border = { top: { style: 'medium', color: { argb: 'FF000000' } } };
-        ws.getCell(`K${sRow3}`).border = { top: { style: 'medium', color: { argb: 'FF000000' } } };
-        ws.getCell(`L${sRow3}`).border = { top: { style: 'medium', color: { argb: 'FF000000' } } };
-        ws.getCell(`M${sRow3}`).border = { top: { style: 'medium', color: { argb: 'FF000000' } } };
-        if (typeof netSalary === 'number') ws.getCell(`L${sRow3}`).numFmt = '#,##0.00';
+        ws.getCell(`L${sRow3}`).value = roundedNet;
+        ws.getCell(`L${sRow3}`).numFmt = '#,##0.00';
+
+        [sRow1, sRow2, sRow3].forEach(r => {
+          ws.getRow(r).eachCell(cell => {
+            cell.font = fontStyle(r === sRow3 ? 13 : 11, true);
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+          });
+        });
+
+        await protectWorksheetReadOnly(ws);
 
         const buffer = await wb.xlsx.writeBuffer();
         const blob = new Blob([buffer], {
@@ -820,12 +851,200 @@ function formatSlipTable() {
         const a = document.createElement('a');
         const safeName = empName.replace(/[\\/:*?"<>|]/g, '_');
         a.href = url;
-        a.download = `${safeName}.xlsx`;
+        a.download = `${safeName}_readonly.xlsx`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
       });
+
+      /* =========================================
+         ALL EMPLOYEES REPORT: SELECTION + HOURS + ROUNDING + READ-ONLY EXCEL
+      ========================================= */
+      const reportPanel = document.getElementById('allEmployeesReportPanel');
+      const selectorBox = document.createElement('div');
+      selectorBox.id = 'reportEmployeeSelectorBox';
+      selectorBox.className = 'hidden';
+      selectorBox.style.cssText = 'margin:16px 0;padding:14px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;';
+      selectorBox.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <strong style="font-size:13.5px;color:#1e3a8a;">التحكم في الموظفين المشمولين في التقرير والتصدير:</strong>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="small-btn" id="selectAllReportEmpsBtn">تحديد الكل</button>
+            <button type="button" class="small-btn" id="clearAllReportEmpsBtn">إلغاء الكل</button>
+          </div>
+        </div>
+        <div id="reportEmployeeCheckboxes" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;max-height:190px;overflow-y:auto;"></div>
+      `;
+
+      const summaryEl = document.getElementById('allReportSummary');
+      if (reportPanel && summaryEl) {
+        reportPanel.insertBefore(selectorBox, summaryEl);
+      }
+
+      let excludedCodes = new Set();
+      let originalReportSnapshot = null;
+
+      function rebuildFilteredReportView() {
+        if (!originalReportSnapshot) return;
+
+        const included = originalReportSnapshot.employees.filter(
+          emp => !excludedCodes.has(String(emp.employeeCode))
+        );
+
+        const totals = typeof createEmptyReportTotals === 'function'
+          ? createEmptyReportTotals()
+          : {
+              employeeCount: 0, shiftCount: 0, attendanceDays: 0, absentDays: 0,
+              actualHours: 0, plannedHours: 0, plannedAmount: 0, extra: 0, incentives: 0,
+              lateDeduction: 0, earlyDeduction: 0, advances: 0, generalDiscount: 0,
+              totalEntitlements: 0, totalDeductions: 0, netSalary: 0
+            };
+
+        included.forEach(emp => {
+          if (typeof addEmployeeTotalsToReport === 'function') {
+            addEmployeeTotalsToReport(totals, emp.totals);
+          }
+          totals.shiftCount += emp.shiftCount || 0;
+        });
+        totals.employeeCount = included.length;
+
+        const filteredReport = {
+          ...originalReportSnapshot,
+          employees: included,
+          totals
+        };
+
+        window.allEmployeesReport = filteredReport;
+        if (typeof renderAllReportSummary === 'function') renderAllReportSummary(filteredReport);
+        if (typeof renderAllEmployeesTable === 'function') renderAllEmployeesTable(filteredReport);
+
+        // عرض الساعات بـ H:MM وتقريب الصافي النهائي في الملخص والجدول
+        const actualHrsEl = document.getElementById('reportActualHours');
+        const plannedHrsEl = document.getElementById('reportPlannedHours');
+        const netEl = document.getElementById('reportNetSalary');
+        if (actualHrsEl) actualHrsEl.textContent = formatHoursToClock(totals.actualHours);
+        if (plannedHrsEl) plannedHrsEl.textContent = formatHoursToClock(totals.plannedHours);
+        if (netEl) netEl.textContent = roundSalaryTo5Or10(totals.netSalary).toFixed(2);
+
+        const empCountSpan = document.getElementById('reportEmployeesCount');
+        if (empCountSpan) empCountSpan.textContent = `${included.length} موظف`;
+
+        const tbody = document.getElementById('allReportEmployeesTable');
+        if (tbody) {
+          tbody.querySelectorAll('tr').forEach((tr, i) => {
+            const emp = included[i];
+            if (!emp || tr.children.length < 15) return;
+            tr.children[5].textContent = formatHoursToClock(emp.totals.actualHours);
+            tr.children[14].textContent = roundSalaryTo5Or10(emp.totals.netSalary).toFixed(2);
+          });
+        }
+
+        const tfoot = document.getElementById('allReportEmployeesTotals');
+        if (tfoot && tfoot.firstElementChild && tfoot.firstElementChild.children.length >= 15) {
+          const ft = tfoot.firstElementChild.children;
+          ft[5].textContent = formatHoursToClock(totals.actualHours);
+          ft[14].textContent = roundSalaryTo5Or10(totals.netSalary).toFixed(2);
+        }
+      }
+
+      function renderSelectorCheckboxes() {
+        const listEl = document.getElementById('reportEmployeeCheckboxes');
+        if (!listEl || !originalReportSnapshot) return;
+
+        listEl.innerHTML = originalReportSnapshot.employees.map(emp => {
+          const code = String(emp.employeeCode);
+          const checked = !excludedCodes.has(code) ? 'checked' : '';
+          return `
+            <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;background:#fff;padding:6px 8px;border:1px solid #e2e8f0;border-radius:6px;cursor:pointer;">
+              <input type="checkbox" class="report-emp-toggle" data-code="${escapeHTML(code)}" ${checked} style="width:15px;height:15px;min-height:auto;">
+              <span>${escapeHTML(emp.employeeName)} (${escapeHTML(code)})</span>
+            </label>
+          `;
+        }).join('');
+
+        selectorBox.classList.remove('hidden');
+      }
+
+      document.getElementById('generateAllReportBtn')?.addEventListener('click', () => {
+        setTimeout(() => {
+          if (window.allEmployeesReport) {
+            originalReportSnapshot = window.allEmployeesReport;
+            excludedCodes = new Set();
+            renderSelectorCheckboxes();
+            rebuildFilteredReportView();
+          }
+        }, 250);
+      });
+
+      document.addEventListener('change', event => {
+        const cb = event.target.closest('.report-emp-toggle');
+        if (!cb) return;
+        const code = String(cb.dataset.code);
+        if (cb.checked) excludedCodes.delete(code);
+        else excludedCodes.add(code);
+        rebuildFilteredReportView();
+      });
+
+      document.getElementById('selectAllReportEmpsBtn')?.addEventListener('click', () => {
+        excludedCodes.clear();
+        renderSelectorCheckboxes();
+        rebuildFilteredReportView();
+      });
+
+      document.getElementById('clearAllReportEmpsBtn')?.addEventListener('click', () => {
+        if (!originalReportSnapshot) return;
+        excludedCodes = new Set(originalReportSnapshot.employees.map(e => String(e.employeeCode)));
+        renderSelectorCheckboxes();
+        rebuildFilteredReportView();
+      });
+
+      // تغليف تصدير التقرير الشامل لإضافة حماية القراءة فقط وتنسيق الساعات وتقريب الصافي
+      if (typeof window.exportAllEmployeesReport === 'function') {
+        const origExportAll = window.exportAllEmployeesReport;
+        const origWriteBuffer = ExcelJS.Workbook.prototype.xlsx.writeBuffer;
+
+        window.exportAllEmployeesReport = async function () {
+          if (!window.allEmployeesReport) return origExportAll.apply(this, arguments);
+
+          const originalEmployees = window.allEmployeesReport.employees;
+          const origTotals = window.allEmployeesReport.totals;
+
+          const patchedWrite = async function () {
+            this.calcProperties.fullCalcOnLoad = true;
+            for (const ws of this.worksheets) {
+              // تحويل عمود ساعات العمل في التقرير العام إلى H:MM وتقريب الصافي النهائي
+              if (ws.name === 'التقرير العام') {
+                ws.eachRow((row, rowNumber) => {
+                  if (rowNumber >= 5) {
+                    const hrsCell = row.getCell(6);
+                    if (typeof hrsCell.value === 'number') {
+                      hrsCell.value = formatHoursToClock(hrsCell.value);
+                    }
+                    const netCell = row.getCell(15);
+                    if (typeof netCell.value === 'number') {
+                      netCell.value = roundSalaryTo5Or10(netCell.value);
+                      netCell.numFmt = '#,##0.00';
+                    }
+                  }
+                });
+              }
+              await protectWorksheetReadOnly(ws);
+            }
+            return origWriteBuffer.call(this.xlsx, ...arguments);
+          };
+
+          const savedFn = ExcelJS.Workbook.prototype.xlsx.writeBuffer;
+          ExcelJS.Workbook.prototype.xlsx.writeBuffer = patchedWrite;
+          try {
+            return await origExportAll.apply(this, arguments);
+          } finally {
+            ExcelJS.Workbook.prototype.xlsx.writeBuffer = savedFn;
+            window.allEmployeesReport.employees = originalEmployees;
+            window.allEmployeesReport.totals = origTotals;
+          }
+        };
+      }
     })();
   </script>
 
