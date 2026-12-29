@@ -17,42 +17,60 @@
     </div>
   </nav>
 
-  <main class="login-container">
-    <section class="login-panel">
-      <div class="login-header">
-        <span class="login-badge">AUTH</span>
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <span class="page-tag">AUTHENTICATION</span>
         <h1>تسجيل الدخول</h1>
         <p>أدخل اسم المستخدم وكلمة المرور للوصول إلى لوحة النظام.</p>
       </div>
+    </div>
 
-      <div id="message" class="message hidden"></div>
+    <div id="message" class="message hidden"></div>
+
+    <section class="panel login-panel">
+      <div class="section-heading">
+        <div>
+          <span class="section-number">01</span>
+          <h2>بيانات الحساب</h2>
+        </div>
+        <span class="edit-badge">دخول</span>
+      </div>
 
       <form id="loginForm" autocomplete="on">
-        <div class="field">
-          <label for="username">اسم المستخدم</label>
-          <input
-            type="text"
-            id="username"
-            name="username"
-            placeholder="اكتب اسم المستخدم"
-            required
-          >
+        <div class="form-grid">
+          <div class="field">
+            <label for="username">اسم المستخدم</label>
+            <input
+              type="text"
+              id="username"
+              name="username"
+              placeholder="اكتب اسم المستخدم"
+              required
+            >
+          </div>
+
+          <div class="field">
+            <label for="password">كلمة المرور</label>
+            <input
+              type="password"
+              id="password"
+              name="password"
+              placeholder="اكتب كلمة المرور"
+              required
+            >
+          </div>
         </div>
 
-        <div class="field">
-          <label for="password">كلمة المرور</label>
-          <input
-            type="password"
-            id="password"
-            name="password"
-            placeholder="اكتب كلمة المرور"
-            required
-          >
+        <div class="edit-warning">
+          سيتم التحقق من بيانات الدخول عبر الخادم وحفظ الجلسة محليًا لمدة 24 ساعة.
         </div>
 
-        <button id="loginBtn" class="primary-btn" type="submit">
-          دخول
-        </button>
+        <div class="form-actions">
+          <button id="loginBtn" class="primary-btn" type="submit">
+            دخول
+          </button>
+        </div>
       </form>
     </section>
   </main>
