@@ -354,3 +354,79 @@ button:disabled {
     padding: 3px 8px;
   }
 }
+
+
+/* ================= Top Navbar ================= */
+.ts-navbar {
+  background: #eff6ff;
+  border-bottom: 1px solid #bfdbfe;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+
+.ts-nav-container {
+  width: min(1240px, 94%);
+  margin: 0 auto;
+  padding: 16px 0 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.ts-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-decoration: none;
+  color: #1e3a8a;
+  font-weight: 800;
+  font-size: 26px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.ts-brand-badge {
+  background: #1e3a8a;
+  color: #ffffff;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.ts-nav-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding-top: 10px;
+  border-top: 1px solid #dbeafe;
+}
+
+.ts-nav-links a {
+  text-decoration: none;
+  color: #334155;
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: 6px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.ts-nav-links a:hover {
+  background: #dbeafe;
+  color: #1e3a8a;
+}
+
+.ts-nav-links a.active {
+  background: #1e3a8a;
+  color: #ffffff;
+  border: 1px solid #1e3a8a;
+}
