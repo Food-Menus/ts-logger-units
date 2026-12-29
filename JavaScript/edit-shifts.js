@@ -9,7 +9,8 @@
 
 const APP_CONFIG = {
 
-  SHIFTS_API_URL: "https://script.google.com/macros/s/AKfycbzEnBOD4FlLb8KR3aEHnO3nIcIqlrB2WNQgE1MFO-BK5nkqa9njT-4n61NVyH1yoSoD/exec"
+  SHIFTS_API_URL: "https://script.google.com/macros/s/AKfycbzEnBOD4FlLb8KR3aEHnO3nIcIqlrB2WNQgE1MFO-BK5nkqa9njT-4n61NVyH1yoSoD/exec",
+  SHIFT_EMPLOYEES_CACHE_KEY: "ts_logger_shift_employees_v1"
 
 };
 
@@ -172,15 +173,51 @@ function extractEarlyDeductionMode(shift) {
 }
 
 
-function cacheShiftEmployees(shifts) {
+function loadCachedShiftEmployees() {
+
+  try {
+    const raw = localStorage.getItem(APP_CONFIG.SHIFT_EMPLOYEES_CACHE_KEY);
+    if (!raw) return;
+
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      cacheShiftEmployees(parsed, false);
+    }
+  } catch {
+    // تجاهل أخطاء التخزين المحلي
+  }
+
+}
+
+
+function saveCachedShiftEmployees(list) {
+
+  try {
+    localStorage.setItem(
+      APP_CONFIG.SHIFT_EMPLOYEES_CACHE_KEY,
+      JSON.stringify(list)
+    );
+  } catch {
+    // تجاهل أخطاء التخزين المحلي
+  }
+
+}
+
+
+function cacheShiftEmployees(shifts, persist = true) {
 
   if (!Array.isArray(shifts) || shifts.length === 0) return;
 
   const map = new Map();
 
   state.shiftEmployees.forEach(emp => {
-    const key = `${normalizeValue(emp.EmployeeCode)}||${normalizeValue(emp.EmployeeName)}`;
-    map.set(key, emp);
+    const code = normalizeValue(emp.EmployeeCode);
+    const name = normalizeValue(emp.EmployeeName);
+    if (!code && !name) return;
+    map.set(`${code}||${name}`, {
+      EmployeeCode: code,
+      EmployeeName: name
+    });
   });
 
   shifts.forEach(shift => {
@@ -195,35 +232,62 @@ function cacheShiftEmployees(shifts) {
 
   state.shiftEmployees = Array.from(map.values());
 
+  if (persist) {
+    saveCachedShiftEmployees(state.shiftEmployees);
+  }
+
+}
+
+
+async function fetchJsonAction(params) {
+
+  const apiUrl = APP_CONFIG.SHIFTS_API_URL;
+  if (!apiUrl || apiUrl.includes("PUT_YOUR")) return null;
+
+  const url = new URL(apiUrl);
+  Object.entries(params).forEach(([key, value]) => {
+    url.searchParams.set(key, value);
+  });
+
+  const response = await fetch(url.toString(), {
+    method: "GET",
+    redirect: "follow"
+  });
+
+  if (!response.ok) return null;
+
+  const text = await response.text();
+  return JSON.parse(text);
+
 }
 
 
 async function loadShiftEmployees() {
 
-  const apiUrl = APP_CONFIG.SHIFTS_API_URL;
-  if (!apiUrl || apiUrl.includes("PUT_YOUR")) return;
+  loadCachedShiftEmployees();
 
-  try {
-    const url = new URL(apiUrl);
-    url.searchParams.set("action", "shiftEmployees");
+  const attempts = [
+    { action: "shiftEmployees" },
+    { action: "searchShifts", q: "" },
+    { action: "shifts" }
+  ];
 
-    const response = await fetch(url.toString(), {
-      method: "GET",
-      redirect: "follow"
-    });
+  for (const params of attempts) {
+    try {
+      const result = await fetchJsonAction(params);
+      if (!result) continue;
 
-    if (!response.ok) return;
+      const list = Array.isArray(result)
+        ? result
+        : (result?.data || result?.employees || result?.shifts || result?.records || []);
 
-    const result = await response.json();
-    const list = Array.isArray(result)
-      ? result
-      : (result?.data || result?.employees || result?.records || []);
-
-    if (Array.isArray(list) && list.length > 0) {
-      cacheShiftEmployees(list);
+      if (Array.isArray(list) && list.length > 0) {
+        cacheShiftEmployees(list, true);
+        return;
+      }
+    } catch {
+      // جرّب المسار التالي
     }
-  } catch {
-    // تجاهل بصمت لو الـ endpoint غير مفعّل بعد في Apps Script
   }
 
 }
@@ -515,7 +579,7 @@ async function searchShifts() {
 
 
     state.shifts = result.data;
-    cacheShiftEmployees(state.shifts);
+    cacheShiftEmployees(state.shifts, true);
 
     renderSearchResults();
 
