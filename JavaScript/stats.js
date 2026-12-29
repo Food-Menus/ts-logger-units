@@ -12,7 +12,8 @@ const $ = id => document.getElementById(id);
 const state = {
   allShifts: [],
   allEmployees: [],
-  filteredShifts: []
+  filteredShifts: [],
+  selectedLeadersMonth: "" // YYYY-MM
 };
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -22,6 +23,10 @@ document.addEventListener("DOMContentLoaded", () => {
   $("dateTo").addEventListener("change", applyFiltersAndRender);
   $("employeeFilter").addEventListener("change", applyFiltersAndRender);
   $("resetFiltersBtn").addEventListener("click", resetFilters);
+  $("leadersMonth").addEventListener("change", () => {
+    state.selectedLeadersMonth = $("leadersMonth").value;
+    renderLeaders();
+  });
 
   loadAllData();
 });
@@ -75,6 +80,7 @@ async function loadAllData() {
     state.allEmployees = employees.filter(e => String(e.EmployeeCode || "").trim() !== "");
 
     populateEmployeeFilter();
+    populateLeadersMonthFilter();
     applyFiltersAndRender();
 
     $("dataStatus").textContent = `تم تحميل ${state.allShifts.length} وردية و ${state.allEmployees.length} موظف`;
@@ -98,7 +104,6 @@ function normalizeDateStr(val) {
   let m = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
 
-  // DD/MM/YYYY or MM/DD/YYYY
   const d = new Date(str);
   if (!Number.isNaN(d.getTime())) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -107,11 +112,30 @@ function normalizeDateStr(val) {
   return "";
 }
 
+function getYearMonth(shift) {
+  const dStr = normalizeDateStr(shift.PlannedStartDate || shift.AttendanceDate);
+  return dStr ? dStr.slice(0, 7) : ""; // YYYY-MM
+}
+
+function formatMonthLabelAr(ym) {
+  const [y, m] = ym.split("-");
+  if (!y || !m) return ym;
+  const shortYear = y.slice(-2);
+  return `شهر ${Number(m)} / ${shortYear}`;
+}
+
+function getMonthBoundsLabel(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  if (!y || !m) return "من يوم 1 في الشهر";
+  const lastDay = new Date(y, m, 0).getDate();
+  const mm = String(m).padStart(2, "0");
+  return `من ${y}-${mm}-01 إلى ${y}-${mm}-${String(lastDay).padStart(2, "0")}`;
+}
+
 function parseTimeToMinutes(val) {
   if (!val) return null;
   const str = String(val).trim();
 
-  // Extract HH:MM[:SS] even from "Sat Dec 30 1899 08:30:00 GMT+0205..."
   const m = str.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
   if (!m) return null;
 
@@ -134,8 +158,7 @@ function getWeekBounds(dateStr) {
   const d = new Date(dateStr + "T00:00:00");
   if (Number.isNaN(d.getTime())) return null;
 
-  // الأسبوع يبدأ السبت (نظام العمل الشائع في مصر)
-  const day = d.getDay(); // 0=Sun, 6=Sat
+  const day = d.getDay();
   const diffToSat = (day + 1) % 7;
 
   const start = new Date(d);
@@ -201,6 +224,34 @@ function populateEmployeeFilter() {
   select.value = current;
 }
 
+function populateLeadersMonthFilter() {
+  const select = $("leadersMonth");
+  const monthsSet = new Set();
+
+  state.allShifts.forEach(s => {
+    const ym = getYearMonth(s);
+    if (ym) monthsSet.add(ym);
+  });
+
+  const sortedMonths = Array.from(monthsSet).sort((a, b) => b.localeCompare(a));
+
+  if (!sortedMonths.length) {
+    const now = new Date();
+    const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    sortedMonths.push(currentYm);
+  }
+
+  if (!state.selectedLeadersMonth || !sortedMonths.includes(state.selectedLeadersMonth)) {
+    state.selectedLeadersMonth = sortedMonths[0];
+  }
+
+  select.innerHTML = sortedMonths
+    .map(ym => `<option value="${escapeHtml(ym)}">${escapeHtml(formatMonthLabelAr(ym))}</option>`)
+    .join("");
+
+  select.value = state.selectedLeadersMonth;
+}
+
 function resetFilters() {
   $("dateFrom").value = "";
   $("dateTo").value = "";
@@ -228,10 +279,136 @@ function applyFiltersAndRender() {
    COMPUTE & RENDER
 ========================================== */
 
+function computeShiftMetrics(s) {
+  const code = String(s.EmployeeCode || "").trim() || String(s.EmployeeName || "unknown").trim();
+  const name = String(s.EmployeeName || code).trim();
+  const actualMin = num(s.ActualWorkMinutes);
+  const plannedHrs = num(s.PlannedHours);
+  const lateMin = num(s.LateMinutes);
+  const earlyOutMin = num(s.EarlyLeaveMinutes);
+  const lateDed = num(s.LateDeduction);
+  const earlyDed = num(s.EarlyLeaveDeduction);
+  const bonus = num(s.BonusTotal);
+  const advance = num(s.AdvanceTotal);
+  const discount = num(s.DiscountTotal);
+  const net = num(s.FinalNet);
+
+  const attMin = parseTimeToMinutes(s.AttendanceTime);
+  const planStartMin = parseTimeToMinutes(s.PlannedStartTime);
+  const depMin = parseTimeToMinutes(s.DepartureTime);
+  const planEndMin = parseTimeToMinutes(s.PlannedEndTime);
+
+  let earlyInMin = 0;
+  if (attMin !== null && planStartMin !== null && attMin < planStartMin) {
+    earlyInMin = planStartMin - attMin;
+  }
+
+  let lateOutMin = 0;
+  if (depMin !== null && planEndMin !== null) {
+    let diff = depMin - planEndMin;
+    if (diff < -720) diff += 1440;
+    if (diff > 0 && diff < 720) lateOutMin = diff;
+  }
+
+  return {
+    code,
+    name,
+    rate: num(s.HourlyRate),
+    actualMin,
+    plannedHrs,
+    lateMin,
+    earlyInMin,
+    earlyOutMin,
+    lateOutMin,
+    lateDed,
+    earlyDed,
+    bonus,
+    advance,
+    discount,
+    net,
+    startLabel: formatTimeShort(s.PlannedStartTime)
+  };
+}
+
+function renderLeaders() {
+  const ym = state.selectedLeadersMonth;
+  $("leadersPeriodBadge").textContent = ym ? `(${getMonthBoundsLabel(ym)})` : "(من يوم 1 في الشهر)";
+
+  const monthShifts = state.allShifts.filter(s => getYearMonth(s) === ym);
+
+  const empMap = new Map();
+  const shiftTimeMap = new Map();
+
+  monthShifts.forEach(s => {
+    const m = computeShiftMetrics(s);
+
+    if (!empMap.has(m.code)) {
+      empMap.set(m.code, {
+        code: m.code,
+        name: m.name,
+        shifts: 0,
+        actualMin: 0,
+        lateMin: 0,
+        lateCount: 0,
+        earlyInMin: 0,
+        earlyInCount: 0,
+        earlyOutMin: 0,
+        earlyOutCount: 0,
+        lateOutMin: 0,
+        lateOutCount: 0
+      });
+    }
+
+    const emp = empMap.get(m.code);
+    emp.shifts += 1;
+    emp.actualMin += m.actualMin;
+    emp.lateMin += m.lateMin;
+    if (m.lateMin > 0) emp.lateCount += 1;
+    emp.earlyInMin += m.earlyInMin;
+    if (m.earlyInMin > 0) emp.earlyInCount += 1;
+    emp.earlyOutMin += m.earlyOutMin;
+    if (m.earlyOutMin > 0) emp.earlyOutCount += 1;
+    emp.lateOutMin += m.lateOutMin;
+    if (m.lateOutMin > 0) emp.lateOutCount += 1;
+
+    if (!shiftTimeMap.has(m.startLabel)) {
+      shiftTimeMap.set(m.startLabel, { time: m.startLabel, count: 0 });
+    }
+    shiftTimeMap.get(m.startLabel).count += 1;
+  });
+
+  const empList = Array.from(empMap.values());
+  const pickTop = (arr, fn) => arr.length ? arr.reduce((a, b) => (fn(b) > fn(a) ? b : a)) : null;
+
+  const topWorker = pickTop(empList, e => e.actualMin);
+  $("topWorkerName").textContent = topWorker ? topWorker.name : "—";
+  $("topWorkerMeta").textContent = topWorker ? `${hours(topWorker.actualMin)} (${topWorker.shifts} وردية)` : "لا توجد بيانات في الشهر";
+
+  const topLate = pickTop(empList.filter(e => e.lateMin > 0), e => e.lateMin);
+  $("topLateName").textContent = topLate ? topLate.name : "لا يوجد تأخير";
+  $("topLateMeta").textContent = topLate ? `${topLate.lateMin} دقيقة (${topLate.lateCount} مرة)` : "—";
+
+  const topEarlyIn = pickTop(empList.filter(e => e.earlyInMin > 0), e => e.earlyInMin);
+  $("topEarlyInName").textContent = topEarlyIn ? topEarlyIn.name : "—";
+  $("topEarlyInMeta").textContent = topEarlyIn ? `${topEarlyIn.earlyInMin} دقيقة قبل الموعد (${topEarlyIn.earlyInCount} مرة)` : "لا توجد بيانات";
+
+  const topEarlyOut = pickTop(empList.filter(e => e.earlyOutMin > 0), e => e.earlyOutMin);
+  $("topEarlyOutName").textContent = topEarlyOut ? topEarlyOut.name : "لا يوجد";
+  $("topEarlyOutMeta").textContent = topEarlyOut ? `${topEarlyOut.earlyOutMin} دقيقة (${topEarlyOut.earlyOutCount} مرة)` : "—";
+
+  const topLateOut = pickTop(empList.filter(e => e.lateOutMin > 0), e => e.lateOutMin);
+  $("topLateOutName").textContent = topLateOut ? topLateOut.name : "—";
+  $("topLateOutMeta").textContent = topLateOut ? `${topLateOut.lateOutMin} دقيقة بعد الموعد (${topLateOut.lateOutCount} مرة)` : "—";
+
+  const shiftGroups = Array.from(shiftTimeMap.values()).sort((a, b) => b.count - a.count);
+  const topShift = shiftGroups[0] || null;
+  $("topShiftTime").textContent = topShift ? `شيفت ${topShift.time}` : "—";
+  $("topShiftMeta").textContent = topShift ? `${topShift.count} حضور (${monthShifts.length ? ((topShift.count / monthShifts.length) * 100).toFixed(1) : 0}%)` : "لا توجد بيانات";
+}
+
 function renderDashboard() {
   const shifts = state.filteredShifts;
 
-  // Overall totals
   let totalActualMin = 0;
   let totalPlannedHours = 0;
   let totalLateMin = 0;
@@ -243,7 +420,6 @@ function renderDashboard() {
   const weeklyMap = new Map();
   const shiftTimeMap = new Map();
 
-  // Seed employee map with all employees if no employee filter is active
   const empFilter = $("employeeFilter").value;
   state.allEmployees.forEach(e => {
     const code = String(e.EmployeeCode).trim();
@@ -256,13 +432,9 @@ function renderDashboard() {
       actualMin: 0,
       plannedHours: 0,
       lateMin: 0,
-      lateCount: 0,
       earlyInMin: 0,
-      earlyInCount: 0,
       earlyOutMin: 0,
-      earlyOutCount: 0,
       lateOutMin: 0,
-      lateOutCount: 0,
       bonus: 0,
       advance: 0,
       discount: 0,
@@ -271,61 +443,27 @@ function renderDashboard() {
   });
 
   shifts.forEach(s => {
-    const code = String(s.EmployeeCode || "").trim() || String(s.EmployeeName || "unknown").trim();
-    const name = String(s.EmployeeName || code).trim();
-    const actualMin = num(s.ActualWorkMinutes);
-    const plannedHrs = num(s.PlannedHours);
-    const lateMin = num(s.LateMinutes);
-    const earlyOutMin = num(s.EarlyLeaveMinutes);
-    const lateDed = num(s.LateDeduction);
-    const earlyDed = num(s.EarlyLeaveDeduction);
-    const bonus = num(s.BonusTotal);
-    const advance = num(s.AdvanceTotal);
-    const discount = num(s.DiscountTotal);
-    const net = num(s.FinalNet);
+    const m = computeShiftMetrics(s);
 
-    // Early arrival & Late departure (overtime)
-    const attMin = parseTimeToMinutes(s.AttendanceTime);
-    const planStartMin = parseTimeToMinutes(s.PlannedStartTime);
-    const depMin = parseTimeToMinutes(s.DepartureTime);
-    const planEndMin = parseTimeToMinutes(s.PlannedEndTime);
+    totalActualMin += m.actualMin;
+    totalPlannedHours += m.plannedHrs;
+    totalLateMin += m.lateMin;
+    totalDeductions += (m.lateDed + m.earlyDed);
+    totalBonus += m.bonus;
+    totalNet += m.net;
 
-    let earlyInMin = 0;
-    if (attMin !== null && planStartMin !== null && attMin < planStartMin) {
-      earlyInMin = planStartMin - attMin;
-    }
-
-    let lateOutMin = 0;
-    if (depMin !== null && planEndMin !== null) {
-      let diff = depMin - planEndMin;
-      if (diff < -720) diff += 1440; // عبور منتصف الليل
-      if (diff > 0 && diff < 720) lateOutMin = diff;
-    }
-
-    totalActualMin += actualMin;
-    totalPlannedHours += plannedHrs;
-    totalLateMin += lateMin;
-    totalDeductions += (lateDed + earlyDed);
-    totalBonus += bonus;
-    totalNet += net;
-
-    // Employee aggregation
-    if (!empStatsMap.has(code)) {
-      empStatsMap.set(code, {
-        code,
-        name,
-        rate: num(s.HourlyRate),
+    if (!empStatsMap.has(m.code)) {
+      empStatsMap.set(m.code, {
+        code: m.code,
+        name: m.name,
+        rate: m.rate,
         shifts: 0,
         actualMin: 0,
         plannedHours: 0,
         lateMin: 0,
-        lateCount: 0,
         earlyInMin: 0,
-        earlyInCount: 0,
         earlyOutMin: 0,
-        earlyOutCount: 0,
         lateOutMin: 0,
-        lateOutCount: 0,
         bonus: 0,
         advance: 0,
         discount: 0,
@@ -333,24 +471,19 @@ function renderDashboard() {
       });
     }
 
-    const emp = empStatsMap.get(code);
+    const emp = empStatsMap.get(m.code);
     emp.shifts += 1;
-    emp.actualMin += actualMin;
-    emp.plannedHours += plannedHrs;
-    emp.lateMin += lateMin;
-    if (lateMin > 0) emp.lateCount += 1;
-    emp.earlyInMin += earlyInMin;
-    if (earlyInMin > 0) emp.earlyInCount += 1;
-    emp.earlyOutMin += earlyOutMin;
-    if (earlyOutMin > 0) emp.earlyOutCount += 1;
-    emp.lateOutMin += lateOutMin;
-    if (lateOutMin > 0) emp.lateOutCount += 1;
-    emp.bonus += bonus;
-    emp.advance += advance;
-    emp.discount += discount;
-    emp.net += net;
+    emp.actualMin += m.actualMin;
+    emp.plannedHours += m.plannedHrs;
+    emp.lateMin += m.lateMin;
+    emp.earlyInMin += m.earlyInMin;
+    emp.earlyOutMin += m.earlyOutMin;
+    emp.lateOutMin += m.lateOutMin;
+    emp.bonus += m.bonus;
+    emp.advance += m.advance;
+    emp.discount += m.discount;
+    emp.net += m.net;
 
-    // Weekly aggregation
     const dStr = normalizeDateStr(s.PlannedStartDate || s.AttendanceDate);
     if (dStr) {
       const wb = getWeekBounds(dStr);
@@ -369,31 +502,28 @@ function renderDashboard() {
         }
         const wk = weeklyMap.get(wb.key);
         wk.shifts += 1;
-        wk.actualMin += actualMin;
-        wk.plannedHours += plannedHrs;
-        wk.lateMin += lateMin;
-        wk.earlyOutMin += earlyOutMin;
-        wk.net += net;
+        wk.actualMin += m.actualMin;
+        wk.plannedHours += m.plannedHrs;
+        wk.lateMin += m.lateMin;
+        wk.earlyOutMin += m.earlyOutMin;
+        wk.net += m.net;
       }
     }
 
-    // Shift start time aggregation
-    const startLabel = formatTimeShort(s.PlannedStartTime);
-    if (!shiftTimeMap.has(startLabel)) {
-      shiftTimeMap.set(startLabel, {
-        time: startLabel,
+    if (!shiftTimeMap.has(m.startLabel)) {
+      shiftTimeMap.set(m.startLabel, {
+        time: m.startLabel,
         count: 0,
         actualMin: 0,
         lateMin: 0
       });
     }
-    const st = shiftTimeMap.get(startLabel);
+    const st = shiftTimeMap.get(m.startLabel);
     st.count += 1;
-    st.actualMin += actualMin;
-    st.lateMin += lateMin;
+    st.actualMin += m.actualMin;
+    st.lateMin += m.lateMin;
   });
 
-  // KPIs
   $("kpiEmployees").textContent = state.allEmployees.length;
   $("kpiShifts").textContent = shifts.length;
   $("kpiActualHours").textContent = hours(totalActualMin);
@@ -403,36 +533,10 @@ function renderDashboard() {
   $("kpiBonus").textContent = money(totalBonus);
   $("kpiNet").textContent = money(totalNet);
 
-  // Leaders
-  const empList = Array.from(empStatsMap.values()).filter(e => e.shifts > 0);
-  const pickTop = (arr, fn) => arr.length ? arr.reduce((a, b) => (fn(b) > fn(a) ? b : a)) : null;
-
-  const topWorker = pickTop(empList, e => e.actualMin);
-  $("topWorkerName").textContent = topWorker ? topWorker.name : "—";
-  $("topWorkerMeta").textContent = topWorker ? `${hours(topWorker.actualMin)} (${topWorker.shifts} وردية)` : "لا توجد بيانات";
-
-  const topLate = pickTop(empList.filter(e => e.lateMin > 0), e => e.lateMin);
-  $("topLateName").textContent = topLate ? topLate.name : "لا يوجد تأخير";
-  $("topLateMeta").textContent = topLate ? `${topLate.lateMin} دقيقة (${topLate.lateCount} مرة)` : "—";
-
-  const topEarlyIn = pickTop(empList.filter(e => e.earlyInMin > 0), e => e.earlyInMin);
-  $("topEarlyInName").textContent = topEarlyIn ? topEarlyIn.name : "—";
-  $("topEarlyInMeta").textContent = topEarlyIn ? `${topEarlyIn.earlyInMin} دقيقة قبل الموعد (${topEarlyIn.earlyInCount} مرة)` : "لا توجد بيانات";
-
-  const topEarlyOut = pickTop(empList.filter(e => e.earlyOutMin > 0), e => e.earlyOutMin);
-  $("topEarlyOutName").textContent = topEarlyOut ? topEarlyOut.name : "لا يوجد";
-  $("topEarlyOutMeta").textContent = topEarlyOut ? `${topEarlyOut.earlyOutMin} دقيقة (${topEarlyOut.earlyOutCount} مرة)` : "—";
-
-  const topLateOut = pickTop(empList.filter(e => e.lateOutMin > 0), e => e.lateOutMin);
-  $("topLateOutName").textContent = topLateOut ? topLateOut.name : "—";
-  $("topLateOutMeta").textContent = topLateOut ? `${topLateOut.lateOutMin} دقيقة بعد الموعد (${topLateOut.lateOutCount} مرة)` : "لا توجد بيانات";
+  renderLeaders();
 
   const shiftGroups = Array.from(shiftTimeMap.values()).sort((a, b) => b.count - a.count);
-  const topShift = shiftGroups[0] || null;
-  $("topShiftTime").textContent = topShift ? `شيفت ${topShift.time}` : "—";
-  $("topShiftMeta").textContent = topShift ? `${topShift.count} حضور (${shifts.length ? ((topShift.count / shifts.length) * 100).toFixed(1) : 0}%)` : "لا توجد بيانات";
 
-  // Weekly table
   const weeks = Array.from(weeklyMap.values()).sort((a, b) => b.key.localeCompare(a.key));
   $("weeklyCount").textContent = `${weeks.length} أسبوع`;
   $("weeklyBody").innerHTML = weeks.length
@@ -449,7 +553,6 @@ function renderDashboard() {
       `).join("")
     : '<tr><td colspan="7" class="empty-state">لا توجد بيانات في النطاق المحدد.</td></tr>';
 
-  // Shift groups table
   $("shiftGroupsCount").textContent = `${shiftGroups.length} شيفت`;
   $("shiftGroupsBody").innerHTML = shiftGroups.length
     ? shiftGroups.map(g => {
@@ -470,7 +573,6 @@ function renderDashboard() {
       }).join("")
     : '<tr><td colspan="5" class="empty-state">لا توجد بيانات في النطاق المحدد.</td></tr>';
 
-  // Per employee table
   const allEmpsSorted = Array.from(empStatsMap.values()).sort((a, b) => b.actualMin - a.actualMin);
   $("employeesCount").textContent = `${allEmpsSorted.length} موظف`;
   $("employeesBody").innerHTML = allEmpsSorted.length

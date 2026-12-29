@@ -202,30 +202,59 @@
     </section>
 
     <!-- Shift Attendance Stats -->
+<!-- Leaders -->
     <section class="panel">
       <div class="section-heading">
         <div>
-          <span class="section-number">05</span>
-          <h2>توزيع الحضور حسب وقت بداية الشيفت</h2>
+          <span class="section-number">03</span>
+          <h2>أبرز التصنيفات (المتصدرون)</h2>
         </div>
-        <span id="shiftGroupsCount" class="results-count">0 شيفت</span>
+
+        <div class="leaders-month-control no-print">
+          <label for="leadersMonth" class="results-count">شهر التصنيف:</label>
+          <select id="leadersMonth" aria-label="اختر شهر التصنيف">
+            <option value="">جاري التحميل...</option>
+          </select>
+          <span id="leadersPeriodBadge" class="results-count">من يوم 1 في الشهر</span>
+        </div>
       </div>
 
-      <div class="table-wrapper">
-        <table>
-          <thead>
-            <tr>
-              <th>وقت بداية الشيفت</th>
-              <th>عدد الورديات (الحضور)</th>
-              <th>نسبة الحضور</th>
-              <th>إجمالي الساعات الفعلية</th>
-              <th>متوسط التأخير (د/وردية)</th>
-            </tr>
-          </thead>
-          <tbody id="shiftGroupsBody">
-            <tr><td colspan="5" class="empty-state">جاري تحميل البيانات...</td></tr>
-          </tbody>
-        </table>
+      <div class="leaders-grid">
+        <div class="leader-card good">
+          <span class="leader-title">أكتر موظف شغال (ساعات فعلية)</span>
+          <strong id="topWorkerName">—</strong>
+          <small id="topWorkerMeta">—</small>
+        </div>
+
+        <div class="leader-card bad">
+          <span class="leader-title">أكتر موظف بيتأخر</span>
+          <strong id="topLateName">—</strong>
+          <small id="topLateMeta">—</small>
+        </div>
+
+        <div class="leader-card good">
+          <span class="leader-title">أكتر موظف بيجي بدري</span>
+          <strong id="topEarlyInName">—</strong>
+          <small id="topEarlyInMeta">—</small>
+        </div>
+
+        <div class="leader-card bad">
+          <span class="leader-title">أكتر موظف بينصرف بدري</span>
+          <strong id="topEarlyOutName">—</strong>
+          <small id="topEarlyOutMeta">—</small>
+        </div>
+
+        <div class="leader-card info">
+          <span class="leader-title">أكتر موظف بينصرف متأخر</span>
+          <strong id="topLateOutName">—</strong>
+          <small id="topLateOutMeta">—</small>
+        </div>
+
+        <div class="leader-card info">
+          <span class="leader-title">أكتر شيفت فيه عدد حضور</span>
+          <strong id="topShiftTime">—</strong>
+          <small id="topShiftMeta">—</small>
+        </div>
       </div>
     </section>
 
