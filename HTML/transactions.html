@@ -11,7 +11,7 @@
 <!-- Top Header & Navigation -->
 <nav class="ts-navbar no-print">
   <div class="ts-nav-container">
-    <a href="index.html" class="ts-brand">
+    <a href="../index.html" class="ts-brand">
       <span class="ts-brand-badge">TS</span>
       <span>T.S Logger System</span>
     </a>
@@ -19,53 +19,52 @@
     <div class="ts-nav-links">
       <a href="../index.html">الرئيسية</a>
       <a href="employees.html">الموظفين</a>
-      <a href="fingerprints_up.html" >رفع البصمات</a>
+      <a href="fingerprints_up.html">رفع البصمات</a>
       <a href="FingerprintReviews.html">مراجعة البصمات</a>
       <a href="shifts.html">الورديات</a>
-      <a href="edit-shifts.html">تعديل الورديات </a>
+      <a href="edit-shifts.html">تعديل الورديات</a>
       <a href="transactions.html" class="active">التعاملات المالية</a>
       <a href="invoice.html">كشف الحساب</a>
     </div>
   </div>
 </nav>
+
   <main class="container">
 
     <div id="message" class="message hidden"></div>
 
+    <section class="panel">
+      <h2>اختيار الوردية</h2>
 
-<section class="panel">
-  <h2>اختيار الوردية</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="shiftDate">تاريخ بداية الوردية</label>
+          <input type="date" id="shiftDate">
+        </div>
 
-  <div class="form-grid">
-    <div class="field">
-      <label for="shiftDate">تاريخ بداية الوردية</label>
-      <input type="date" id="shiftDate">
-    </div>
+        <div class="field">
+          <label for="employeeSearch">بحث عن الموظف</label>
+          <input
+            type="search"
+            id="employeeSearch"
+            placeholder="اكتب اسم الموظف أو الكود..."
+            autocomplete="off"
+          >
+          <div id="employeeSuggestions" class="employee-suggestions hidden"></div>
+        </div>
 
-    <div class="field">
-      <label for="employeeSearch">بحث عن الموظف</label>
-      <input
-        type="search"
-        id="employeeSearch"
-        placeholder="اكتب اسم الموظف أو الكود..."
-        autocomplete="off"
-      >
-      <div id="employeeSuggestions" class="employee-suggestions hidden"></div>
-    </div>
+        <div class="field">
+          <label for="shiftSelect">الوردية</label>
+          <select id="shiftSelect" disabled>
+            <option value="">اختر الموظف أولًا</option>
+          </select>
+        </div>
+      </div>
 
-    <div class="field">
-      <label for="shiftSelect">الوردية</label>
-      <select id="shiftSelect" disabled>
-        <option value="">اختر الموظف أولًا</option>
-      </select>
-    </div>
-  </div>
-
-  <div id="shiftInfo" class="shift-info">
-    اختر موظفًا ووردية لعرض التفاصيل.
-  </div>
-</section>
-
+      <div id="shiftInfo" class="shift-info">
+        اختر موظفًا ووردية لعرض التفاصيل.
+      </div>
+    </section>
 
     <section class="panel">
       <h2 id="formTitle">إضافة معاملة مالية</h2>
@@ -83,7 +82,7 @@
         </div>
 
         <div class="field" id="unitField">
-          <label for="unit">طريقة حساب الخصم</label>
+          <label for="unit">طريقة الحساب</label>
           <select id="unit">
             <option value="AMOUNT">مبلغ ثابت</option>
             <option value="MINUTE">عدد دقائق</option>
@@ -92,8 +91,9 @@
         </div>
 
         <div class="field">
-          <label for="value">القيمة</label>
+          <label for="value" id="valueLabel">القيمة</label>
           <input type="number" id="value" min="0.01" step="0.01" placeholder="أدخل القيمة">
+          <small id="valueHint">مبلغ ثابت بالجنيه، أو عدد الساعات/الدقائق حسب طريقة الحساب.</small>
         </div>
 
         <div class="field full">
@@ -164,12 +164,13 @@
   </main>
 
   <script src="../JavaScript/transactions.js"></script>
+
   <!-- Footer -->
-<footer class="ts-footer no-print">
-  <div class="ts-footer-container">
-    <span>&copy; 2027 <strong>Techno Science</strong>. All rights reserved.</span>
-    <span>T.S Logger System</span>
-  </div>
-</footer>
+  <footer class="ts-footer no-print">
+    <div class="ts-footer-container">
+      <span>&copy; 2027 <strong>Techno Science</strong>. All rights reserved.</span>
+      <span>T.S Logger System</span>
+    </div>
+  </footer>
 </body>
 </html>
