@@ -51,6 +51,56 @@
     .no-transactions {
       color: #667085;
     }
+
+    /* اقتراحات البحث الفورية */
+    .search-field-wrapper {
+      position: relative;
+    }
+
+    .search-suggestions {
+      position: absolute;
+      top: 100%;
+      right: 0;
+      left: 0;
+      z-index: 40;
+      margin-top: 4px;
+      background: #fff;
+      border: 1px solid #d0d5dd;
+      border-radius: 10px;
+      box-shadow: 0 10px 25px rgba(16, 24, 40, .12);
+      max-height: 260px;
+      overflow-y: auto;
+    }
+
+    .search-suggestion-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      cursor: pointer;
+      border-bottom: 1px solid #f2f4f7;
+      text-align: right;
+    }
+
+    .search-suggestion-item:last-child {
+      border-bottom: 0;
+    }
+
+    .search-suggestion-item:hover,
+    .search-suggestion-item.active {
+      background: #f2f4f7;
+    }
+
+    .search-suggestion-item small {
+      color: #667085;
+    }
+
+    .search-no-results {
+      padding: 12px 14px;
+      color: #667085;
+      font-size: .9rem;
+    }
   </style>
 
 </head>
@@ -97,7 +147,7 @@
 
       <div class="search-area">
 
-        <div class="field">
+        <div class="field search-field-wrapper">
           <label for="searchInput">
             اسم الموظف أو كود الموظف أو رقم الوردية
           </label>
@@ -108,6 +158,8 @@
             placeholder="اكتب بيانات البحث..."
             autocomplete="off"
           >
+
+          <div id="searchSuggestions" class="search-suggestions" hidden></div>
         </div>
 
         <button id="searchBtn" class="primary-btn" type="button">
@@ -244,11 +296,26 @@
 
           </div>
 
+
+          <div class="field">
+
+            <label for="lateDeductionMode">
+              نظام خصم التأخير
+            </label>
+
+            <select id="lateDeductionMode">
+              <option value="2">دوبل (× 2)</option>
+              <option value="1">عادي (× 1)</option>
+              <option value="0">بدون خصم</option>
+            </select>
+
+          </div>
+
         </div>
 
 
         <div class="edit-warning">
-          سيتم تعديل وقت بداية الوردية وعدد ساعاتها فقط.
+          سيتم تعديل وقت بداية الوردية وعدد ساعاتها ونظام خصم التأخير مع الحفاظ على باقي بيانات الوردية.
         </div>
 
 

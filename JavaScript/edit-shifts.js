@@ -23,6 +23,7 @@ const elements = {
   message: document.getElementById("message"),
 
   searchInput: document.getElementById("searchInput"),
+  searchSuggestions: document.getElementById("searchSuggestions"),
   searchBtn: document.getElementById("searchBtn"),
   searchStatus: document.getElementById("searchStatus"),
 
@@ -41,6 +42,7 @@ const elements = {
 
   plannedStartTime: document.getElementById("plannedStartTime"),
   plannedHours: document.getElementById("plannedHours"),
+  lateDeductionMode: document.getElementById("lateDeductionMode"),
 
   saveBtn: document.getElementById("saveBtn"),
   cancelBtn: document.getElementById("cancelBtn")
@@ -55,6 +57,7 @@ const elements = {
 const state = {
 
   shifts: [],
+  shiftEmployees: [],
   selectedShift: null,
   searching: false,
   saving: false,
@@ -109,6 +112,123 @@ function formatTime(value) {
 }
 
 
+function extractDeductionMode(shift) {
+
+  if (!shift || typeof shift !== "object") return 1;
+
+  const raw =
+    shift.LateDeductionMode ??
+    shift.lateDeductionMode ??
+    shift.LateMultiplier ??
+    shift.lateMultiplier ??
+    shift.DeductionMode ??
+    shift.deductionMode;
+
+  if (raw !== undefined && raw !== null && raw !== "") {
+
+    const text = String(raw).trim().toLowerCase();
+
+    if (text === "0" || text === "none" || text === "بدون خصم") return 0;
+    if (text === "2" || text === "double" || text === "دوبل" || text === "مضاعف") return 2;
+    if (text === "1" || text === "normal" || text === "عادي") return 1;
+
+    const num = Number(raw);
+    if ([0, 1, 2].includes(num)) return num;
+
+  }
+
+  // استنتاج احتياطي إذا كان السيرفر يُرجع أرقام الخصم فقط دون عمود الوضع
+  const rate = Number(shift.HourlyRate ?? shift.hourlyRate ?? 0);
+  const lateMin = Number(shift.LateMinutes ?? shift.lateMinutes ?? 0);
+  const lateDed = Number(shift.LateDeduction ?? shift.lateDeduction ?? 0);
+
+  if (rate > 0 && lateMin > 0 && lateDed > 0) {
+    const unitDeduction = (rate / 60) * lateMin;
+    const ratio = lateDed / unitDeduction;
+    if (Math.abs(ratio - 2) < 0.15) return 2;
+    if (Math.abs(ratio - 1) < 0.15) return 1;
+  }
+
+  return 1;
+
+}
+
+
+function extractEarlyDeductionMode(shift) {
+
+  if (!shift || typeof shift !== "object") return undefined;
+
+  const raw =
+    shift.EarlyDeductionMode ??
+    shift.earlyDeductionMode ??
+    shift.EarlyMultiplier ??
+    shift.earlyMultiplier;
+
+  if (raw === undefined || raw === null || raw === "") return undefined;
+
+  const num = Number(raw);
+  return [0, 1, 2].includes(num) ? num : raw;
+
+}
+
+
+function cacheShiftEmployees(shifts) {
+
+  if (!Array.isArray(shifts) || shifts.length === 0) return;
+
+  const map = new Map();
+
+  state.shiftEmployees.forEach(emp => {
+    const key = `${normalizeValue(emp.EmployeeCode)}||${normalizeValue(emp.EmployeeName)}`;
+    map.set(key, emp);
+  });
+
+  shifts.forEach(shift => {
+    const code = normalizeValue(shift.EmployeeCode);
+    const name = normalizeValue(shift.EmployeeName);
+    if (!code && !name) return;
+    map.set(`${code}||${name}`, {
+      EmployeeCode: code,
+      EmployeeName: name
+    });
+  });
+
+  state.shiftEmployees = Array.from(map.values());
+
+}
+
+
+async function loadShiftEmployees() {
+
+  const apiUrl = APP_CONFIG.SHIFTS_API_URL;
+  if (!apiUrl || apiUrl.includes("PUT_YOUR")) return;
+
+  try {
+    const url = new URL(apiUrl);
+    url.searchParams.set("action", "shiftEmployees");
+
+    const response = await fetch(url.toString(), {
+      method: "GET",
+      redirect: "follow"
+    });
+
+    if (!response.ok) return;
+
+    const result = await response.json();
+    const list = Array.isArray(result)
+      ? result
+      : (result?.data || result?.employees || result?.records || []);
+
+    if (Array.isArray(list) && list.length > 0) {
+      cacheShiftEmployees(list);
+    }
+  } catch {
+    // تجاهل بصمت لو الـ endpoint غير مفعّل بعد في Apps Script
+  }
+
+}
+
+
 function showMessage(message, type = "info") {
 
   elements.message.textContent = message;
@@ -133,6 +253,61 @@ function hideMessage() {
 function setSearchStatus(message) {
 
   elements.searchStatus.textContent = message;
+
+}
+
+
+/* ==========================================
+   SUGGESTIONS (SHIFT EMPLOYEES ONLY)
+========================================== */
+
+function hideSuggestions() {
+
+  if (elements.searchSuggestions) {
+    elements.searchSuggestions.hidden = true;
+    elements.searchSuggestions.innerHTML = "";
+  }
+
+}
+
+
+function renderSuggestions() {
+
+  const query = normalizeValue(elements.searchInput.value).toLowerCase();
+
+  if (!query) {
+    hideSuggestions();
+    return;
+  }
+
+  const matches = state.shiftEmployees.filter(emp => {
+    const name = normalizeValue(emp.EmployeeName).toLowerCase();
+    const code = normalizeValue(emp.EmployeeCode).toLowerCase();
+    return name.startsWith(query) || code.startsWith(query);
+  }).slice(0, 20);
+
+  if (matches.length === 0) {
+    elements.searchSuggestions.innerHTML = `
+      <div class="search-no-results">
+        لا توجد أسماء مطابقة من الموظفين أصحاب الورديات.
+      </div>
+    `;
+    elements.searchSuggestions.hidden = false;
+    return;
+  }
+
+  elements.searchSuggestions.innerHTML = matches.map(emp => `
+    <div
+      class="search-suggestion-item"
+      data-name="${escapeHTML(emp.EmployeeName)}"
+      data-code="${escapeHTML(emp.EmployeeCode)}"
+    >
+      <strong>${escapeHTML(emp.EmployeeName || emp.EmployeeCode)}</strong>
+      <small>كود: ${escapeHTML(emp.EmployeeCode || "—")}</small>
+    </div>
+  `).join("");
+
+  elements.searchSuggestions.hidden = false;
 
 }
 
@@ -175,6 +350,18 @@ async function apiRequest(action, payload = null) {
 
   else if (action === "updateShift") {
 
+    const body = {
+      action: "updateShift",
+      ShiftID: payload.ShiftID,
+      PlannedStartTime: payload.PlannedStartTime,
+      PlannedHours: payload.PlannedHours,
+      LateDeductionMode: payload.LateDeductionMode
+    };
+
+    if (payload.EarlyDeductionMode !== undefined) {
+      body.EarlyDeductionMode = payload.EarlyDeductionMode;
+    }
+
     response = await fetch(apiUrl, {
 
       method: "POST",
@@ -185,12 +372,7 @@ async function apiRequest(action, payload = null) {
         "Content-Type": "text/plain;charset=utf-8"
       },
 
-      body: JSON.stringify({
-        action: "updateShift",
-        ShiftID: payload.ShiftID,
-        PlannedStartTime: payload.PlannedStartTime,
-        PlannedHours: payload.PlannedHours
-      })
+      body: JSON.stringify(body)
 
     });
 
@@ -273,6 +455,7 @@ async function apiRequest(action, payload = null) {
 async function searchShifts() {
 
   hideMessage();
+  hideSuggestions();
 
   if (state.searching) return;
 
@@ -332,6 +515,7 @@ async function searchShifts() {
 
 
     state.shifts = result.data;
+    cacheShiftEmployees(state.shifts);
 
     renderSearchResults();
 
@@ -533,6 +717,10 @@ function selectShift(index) {
     normalizeValue(shift.PlannedHours);
 
 
+  elements.lateDeductionMode.value =
+    String(extractDeductionMode(shift));
+
+
   elements.editSection.hidden = false;
 
 
@@ -585,6 +773,11 @@ async function updateShift(event) {
   );
 
 
+  const lateDeductionMode = Number(
+    elements.lateDeductionMode.value
+  );
+
+
   if (!shiftID) {
 
     showMessage(
@@ -624,6 +817,18 @@ async function updateShift(event) {
   }
 
 
+  if (![0, 1, 2].includes(lateDeductionMode)) {
+
+    showMessage(
+      "نظام خصم التأخير غير صحيح.",
+      "error"
+    );
+
+    return;
+
+  }
+
+
   try {
 
     state.saving = true;
@@ -632,12 +837,17 @@ async function updateShift(event) {
     elements.saveBtn.textContent = "جاري الحفظ...";
 
 
+    const earlyDeductionMode = extractEarlyDeductionMode(state.selectedShift);
+
+
     const result = await apiRequest(
       "updateShift",
       {
         ShiftID: shiftID,
         PlannedStartTime: plannedStartTime,
-        PlannedHours: plannedHours
+        PlannedHours: plannedHours,
+        LateDeductionMode: lateDeductionMode,
+        EarlyDeductionMode: earlyDeductionMode
       }
     );
 
@@ -653,6 +863,9 @@ async function updateShift(event) {
 
     state.selectedShift.PlannedHours =
       plannedHours;
+
+    state.selectedShift.LateDeductionMode =
+      lateDeductionMode;
 
 
     renderSearchResults();
@@ -811,6 +1024,43 @@ function cancelEdit() {
    EVENTS
 ========================================== */
 
+elements.searchInput.addEventListener(
+  "input",
+  renderSuggestions
+);
+
+elements.searchInput.addEventListener(
+  "focus",
+  renderSuggestions
+);
+
+elements.searchSuggestions.addEventListener(
+  "click",
+  event => {
+    const item = event.target.closest(".search-suggestion-item");
+    if (!item) return;
+
+    const name = normalizeValue(item.dataset.name);
+    const code = normalizeValue(item.dataset.code);
+
+    elements.searchInput.value = name || code;
+    hideSuggestions();
+    searchShifts();
+  }
+);
+
+document.addEventListener(
+  "click",
+  event => {
+    if (
+      !elements.searchInput.contains(event.target) &&
+      !elements.searchSuggestions.contains(event.target)
+    ) {
+      hideSuggestions();
+    }
+  }
+);
+
 elements.searchBtn.addEventListener(
   "click",
   searchShifts
@@ -873,3 +1123,6 @@ elements.cancelBtn.addEventListener(
   "click",
   cancelEdit
 );
+
+
+loadShiftEmployees();
