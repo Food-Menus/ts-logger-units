@@ -1241,10 +1241,14 @@ function addEmployeeTotalsToReport(reportTotals, employeeTotals) {
   reportTotals.netSalary += employeeTotals.netSalary;
 }
 
-function buildAllEmployeesReport(startDate, endDate, ignoreAbsence) {
+function buildAllEmployeesReport(startDate, endDate, ignoreAbsence, allowedCodes = null) {
   const reportTotals = createEmptyReportTotals();
 
-  const employeeReports = employees.map(employee => {
+  const sourceEmployees = Array.isArray(allowedCodes)
+    ? employees.filter(emp => allowedCodes.includes(String(emp.EmployeeCode)))
+    : employees;
+
+  const employeeReports = sourceEmployees.map(employee => {
     const shifts = getEmployeeShifts(
       employee.EmployeeCode,
       startDate,
@@ -1275,7 +1279,6 @@ function buildAllEmployeesReport(startDate, endDate, ignoreAbsence) {
     };
 
     addEmployeeTotalsToReport(reportTotals, totals);
-
     reportTotals.shiftCount += shifts.length;
 
     return employeeReport;
@@ -2299,3 +2302,12 @@ document.addEventListener(
   "DOMContentLoaded",
   initializeInvoicePage
 );
+
+
+
+
+
+
+
+
+buildAllEmployeesReport

@@ -359,6 +359,11 @@
         <button type="button" class="modal-close" id="closeEmployeesModalX">×</button>
         <h2 style="margin-bottom: 12px;">تحديد الموظفين للتقرير</h2>
 
+        <div style="display: flex; gap: 8px; margin-bottom: 10px;">
+          <button type="button" class="small-btn" id="selectAllModalEmpsBtn">تحديد الكل</button>
+          <button type="button" class="small-btn" id="clearAllModalEmpsBtn">إلغاء الكل</button>
+        </div>
+
         <div
           id="modalEmployeesChecklist"
           style="flex: 1; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; min-height: 150px;"
@@ -381,7 +386,7 @@
   <!-- السكربت الأساسي للنظام -->
   <script src="../JavaScript/invoice.js"></script>
 
-<script>
+  <script>
     (function () {
       const startInput = document.getElementById('startDate');
       const endInput = document.getElementById('endDate');
@@ -900,12 +905,18 @@
       const modalChecklist = document.getElementById('modalEmployeesChecklist');
       const confirmModalBtn = document.getElementById('confirmEmployeesSelectionBtn');
       const closeModalX = document.getElementById('closeEmployeesModalX');
+      const selectAllModalBtn = document.getElementById('selectAllModalEmpsBtn');
+      const clearAllModalBtn = document.getElementById('clearAllModalEmpsBtn');
 
       const generateBtn = document.getElementById('generateAllReportBtn');
       const summaryEl = document.getElementById('allReportSummary');
       const exportAllBtn = document.getElementById('exportAllReportBtn');
 
       let selectedEmployeeCodes = new Set();
+
+      window.getSelectedReportEmployeeCodes = function () {
+        return new Set(selectedEmployeeCodes);
+      };
 
       function getAllLoadedEmployees() {
         if (typeof employees !== 'undefined' && Array.isArray(employees) && employees.length) {
@@ -963,6 +974,18 @@
         if (e.target === modalEl) closeEmployeesModal();
       });
 
+      selectAllModalBtn?.addEventListener('click', () => {
+        modalChecklist.querySelectorAll('.modal-emp-checkbox').forEach(cb => {
+          cb.checked = true;
+        });
+      });
+
+      clearAllModalBtn?.addEventListener('click', () => {
+        modalChecklist.querySelectorAll('.modal-emp-checkbox').forEach(cb => {
+          cb.checked = false;
+        });
+      });
+
       confirmModalBtn?.addEventListener('click', () => {
         selectedEmployeeCodes.clear();
         modalChecklist.querySelectorAll('.modal-emp-checkbox:checked').forEach(cb => {
@@ -972,115 +995,24 @@
         closeEmployeesModal();
       });
 
-      // منع مستمع invoice.js القديم من العمل على زر إنشاء التقرير الشامل
-      // واستخدام منطق الفلترة (ALL / SPECIFIC) مباشرةً
-      async function handleGenerateAllReport(event) {
-        if (event) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-        }
-
-        if (typeof hideReportMessage === 'function') hideReportMessage();
-
-        const startDate = document.getElementById('allReportStartDate')?.value;
-        const endDate = document.getElementById('allReportEndDate')?.value;
-        const ignoreAbsence = ignoreAbsenceCheck ? ignoreAbsenceCheck.checked : true;
-        const scope = scopeSelect?.value || 'ALL';
-
-        if (!startDate || !endDate) {
-          if (typeof showReportMessage === 'function') showReportMessage('حدد تاريخ البداية والنهاية أولاً.', 'error');
-          return;
-        }
-
-        if (startDate > endDate) {
-          if (typeof showReportMessage === 'function') showReportMessage('تاريخ البداية يجب أن يكون قبل تاريخ النهاية.', 'error');
-          return;
-        }
-
-        const allEmps = getAllLoadedEmployees();
-        if (!allEmps.length) {
-          if (typeof showReportMessage === 'function') showReportMessage('لا توجد بيانات موظفين لإنشاء التقرير.', 'error');
-          return;
-        }
-
-        let targetEmployees = allEmps;
-        if (scope === 'SPECIFIC') {
-          if (selectedEmployeeCodes.size === 0) {
-            summaryEl?.classList.add('hidden');
-            const currentExportBtn = document.getElementById('exportAllReportBtn');
-            if (currentExportBtn) currentExportBtn.disabled = true;
-            if (typeof showReportMessage === 'function') {
-              showReportMessage('اختر "تحديد الموظفين" وضع علامة صح على الموظفين المطلوبين أولاً.', 'error');
-            }
-            return;
-          }
-          targetEmployees = allEmps.filter(emp =>
-            selectedEmployeeCodes.has(String(emp.EmployeeCode ?? emp.employeeCode ?? ''))
-          );
-        }
-
-        const btn = document.getElementById('generateAllReportBtn');
-        const currentExportBtn = document.getElementById('exportAllReportBtn');
-        const origText = btn ? btn.textContent : 'إنشاء التقرير الشامل';
-
-        if (btn) {
-          btn.disabled = true;
-          btn.textContent = 'جاري إنشاء التقرير...';
-        }
-        if (currentExportBtn) currentExportBtn.disabled = true;
-
-        try {
-          if (typeof loadShifts === 'function') await loadShifts();
-
-          const reportTotals = createEmptyReportTotals();
-          const employeeReports = targetEmployees.map(emp => {
-            const shifts = getEmployeeShifts(emp.EmployeeCode, startDate, endDate);
-            const rows = buildDailyRows(shifts, startDate, endDate, ignoreAbsence);
-            const totals = calculateTotals(rows, ignoreAbsence);
-
-            addEmployeeTotalsToReport(reportTotals, totals);
-            reportTotals.shiftCount += shifts.length;
-
-            return {
-              employeeCode: emp.EmployeeCode,
-              employeeName: emp.EmployeeName || 'بدون اسم',
-              hourlyRate: Number(emp.HourlyRate || 0),
-              shiftCount: shifts.length,
-              periodStart: startDate,
-              periodEnd: endDate,
-              rows,
-              totals
-            };
-          });
-
-          reportTotals.employeeCount = employeeReports.length;
-
-          const reportData = {
-            periodStart: startDate,
-            periodEnd: endDate,
-            ignoreAbsence,
-            generatedAt: new Date().toISOString(),
-            totals: reportTotals,
-            employees: employeeReports
-          };
-
-          if (typeof allEmployeesReport !== 'undefined') allEmployeesReport = reportData;
-          window.allEmployeesReport = reportData;
-
-          renderAllReportSummary(reportData);
-          renderAllEmployeesTable(reportData);
+      // تنسيق الساعات والتقريب لأقرب 5 أو 10 بعد رسم invoice.js للتقرير الشامل
+      if (summaryEl) {
+        const reportFormatObserver = new MutationObserver(() => {
+          if (summaryEl.classList.contains('hidden')) return;
+          const rep = window.allEmployeesReport;
+          if (!rep || !Array.isArray(rep.employees)) return;
 
           const actualHrsEl = document.getElementById('reportActualHours');
           const plannedHrsEl = document.getElementById('reportPlannedHours');
           const netEl = document.getElementById('reportNetSalary');
-          if (actualHrsEl) actualHrsEl.textContent = formatHoursToClock(reportTotals.actualHours);
-          if (plannedHrsEl) plannedHrsEl.textContent = formatHoursToClock(reportTotals.plannedHours);
-          if (netEl) netEl.textContent = roundSalaryTo5Or10(reportTotals.netSalary).toFixed(2);
+          if (actualHrsEl && rep.totals) actualHrsEl.textContent = formatHoursToClock(rep.totals.actualHours);
+          if (plannedHrsEl && rep.totals) plannedHrsEl.textContent = formatHoursToClock(rep.totals.plannedHours);
+          if (netEl && rep.totals) netEl.textContent = roundSalaryTo5Or10(rep.totals.netSalary).toFixed(2);
 
           const tbody = document.getElementById('allReportEmployeesTable');
           if (tbody) {
             tbody.querySelectorAll('tr').forEach((tr, i) => {
-              const emp = employeeReports[i];
+              const emp = rep.employees[i];
               if (!emp || tr.children.length < 15) return;
               tr.children[5].textContent = formatHoursToClock(emp.totals.actualHours);
               tr.children[14].textContent = roundSalaryTo5Or10(emp.totals.netSalary).toFixed(2);
@@ -1088,34 +1020,13 @@
           }
 
           const tfoot = document.getElementById('allReportEmployeesTotals');
-          if (tfoot?.firstElementChild?.children.length >= 15) {
+          if (tfoot?.firstElementChild?.children.length >= 15 && rep.totals) {
             const ft = tfoot.firstElementChild.children;
-            ft[5].textContent = formatHoursToClock(reportTotals.actualHours);
-            ft[14].textContent = roundSalaryTo5Or10(reportTotals.netSalary).toFixed(2);
+            ft[5].textContent = formatHoursToClock(rep.totals.actualHours);
+            ft[14].textContent = roundSalaryTo5Or10(rep.totals.netSalary).toFixed(2);
           }
-
-          const detailsEl = document.getElementById('allReportEmployeeDetails');
-          if (detailsEl) detailsEl.innerHTML = '';
-
-          if (currentExportBtn) currentExportBtn.disabled = false;
-          if (typeof showReportMessage === 'function') {
-            showReportMessage(`تم إنشاء التقرير بنجاح لعدد ${employeeReports.length} موظف.`);
-          }
-        } catch (err) {
-          console.error('Report generation error:', err);
-          if (typeof showReportMessage === 'function') {
-            showReportMessage(err.message || 'حدث خطأ أثناء إنشاء التقرير.', 'error');
-          }
-        } finally {
-          if (btn) {
-            btn.disabled = false;
-            btn.textContent = origText;
-          }
-        }
-      }
-
-      if (generateBtn) {
-        generateBtn.addEventListener('click', handleGenerateAllReport, { capture: true });
+        });
+        reportFormatObserver.observe(summaryEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
       }
 
       /* =========================================
