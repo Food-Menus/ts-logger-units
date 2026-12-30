@@ -256,6 +256,14 @@
       <input type="date" id="allReportEndDate">
     </div>
 
+    <div class="field">
+      <label for="preReportScope">نطاق الموظفين</label>
+      <select id="preReportScope" style="min-height: 40px; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff;">
+        <option value="ALL">كل الموظفين</option>
+        <option value="ONLY">عدد معين (تحديد بالاسم)</option>
+      </select>
+    </div>
+
     <button
       class="btn btn-primary"
       id="generateAllReportBtn"
@@ -685,8 +693,7 @@
       }
 
       // ===== الملخص الجانبي (أعمدة N-P) بمحاذاة صفوف البيانات =====
-      // المرجع: N = التسمية (مدمجة N:O)، P = القيمة
-      const SUMMARY_START_ROW = 4; // أول صف بيانات
+      const SUMMARY_START_ROW = 4;
 
       const summaryItems = [
         { label: 'عدد ايام الحضور:', value: attDays, isNet: false },
@@ -701,14 +708,12 @@
         const r = SUMMARY_START_ROW + i;
         ws.getRow(r).height = 20;
 
-        // دمج N:O للتسمية
         ws.mergeCells(`N${r}:O${r}`);
         const labelCell = ws.getCell(`N${r}`);
         labelCell.value = item.label;
         labelCell.font = fontStyle(item.isNet ? 12 : 11, true);
         labelCell.alignment = { horizontal: 'right', vertical: 'middle' };
 
-        // القيمة في P
         const valCell = ws.getCell(`P${r}`);
         valCell.value = item.value;
         valCell.font = fontStyle(item.isNet ? 12 : 11, true);
@@ -717,12 +722,10 @@
           valCell.numFmt = item.numFmt;
         }
 
-        // حدود خفيفة حول الخلايا
         [`N${r}`, `O${r}`, `P${r}`].forEach(addr => {
           ws.getCell(addr).border = thinBorder('FFBFBFBF');
         });
 
-        // خط سميك أعلى صف الصافي
         if (item.isNet) {
           [`N${r}`, `O${r}`, `P${r}`].forEach(addr => {
             ws.getCell(addr).border = {
@@ -733,7 +736,6 @@
         }
       });
 
-      // ضبط عرض أعمدة الملخص
       ws.getColumn(14).width = 18; // N
       ws.getColumn(15).width = 10; // O
       ws.getColumn(16).width = 12; // P
@@ -945,10 +947,11 @@
     });
 
     /* =========================================
-       ALL EMPLOYEES REPORT: FILTERING
+       ALL EMPLOYEES REPORT: PRE-SELECTION & FILTERING
     ========================================= */
     const reportPanel = document.getElementById('allEmployeesReportPanel');
     const summaryEl = document.getElementById('allReportSummary');
+    const preReportScope = document.getElementById('preReportScope');
 
     const selectorBox = document.createElement('div');
     selectorBox.id = 'reportEmployeeSelectorBox';
@@ -983,6 +986,48 @@
     let selectedCodes = new Set();
     let isApplyingFilter = false;
     let lastReportSignature = '';
+    let preloadedEmployees = [];
+
+    // تحميل قائمة الموظفين مسبقاً عند اختيار "عدد معين" قبل عرض البيانات
+    function loadAvailableEmployeesList() {
+      const source =
+        (Array.isArray(window.employees) && window.employees.length ? window.employees : null) ||
+        (typeof employees !== 'undefined' && Array.isArray(employees) && employees.length ? employees : null) ||
+        (masterReportSnapshot?.employees?.length ? masterReportSnapshot.employees : null) ||
+        [];
+
+      if (source.length) {
+        preloadedEmployees = source.map(e => ({
+          employeeCode: String(e.employeeCode ?? e.code ?? e.id ?? ''),
+          employeeName: String(e.employeeName ?? e.name ?? e.fullName ?? '')
+        })).filter(e => e.employeeCode || e.employeeName);
+      } else {
+        // كحل بديل: قراءة الأسماء من اقتراحات البحث إن وجدت في الصفحة
+        const suggestionEls = document.querySelectorAll('#employeeSuggestions > div, #employeeSuggestions li');
+        if (suggestionEls.length) {
+          preloadedEmployees = Array.from(suggestionEls).map((el, i) => ({
+            employeeCode: String(el.dataset.code || el.dataset.id || i + 1),
+            employeeName: el.textContent.trim()
+          }));
+        }
+      }
+      return preloadedEmployees;
+    }
+
+    preReportScope?.addEventListener('change', () => {
+      const modeSelect = document.getElementById('reportFilterMode');
+      if (preReportScope.value === 'ONLY') {
+        if (modeSelect) modeSelect.value = 'ONLY';
+        loadAvailableEmployeesList();
+        renderSelectorCheckboxes();
+        selectorBox.classList.remove('hidden');
+        updateFilterHint();
+      } else {
+        if (modeSelect) modeSelect.value = 'ALL';
+        selectorBox.classList.add('hidden');
+        if (masterReportSnapshot) applyFilterNow();
+      }
+    });
 
     function getIncludedEmployees() {
       if (!masterReportSnapshot) return [];
@@ -995,8 +1040,14 @@
 
     function updateFilterHint() {
       const hint = document.getElementById('reportFilterHint');
-      if (!hint || !masterReportSnapshot) return;
+      if (!hint) return;
       const mode = document.getElementById('reportFilterMode')?.value || 'ALL';
+      if (!masterReportSnapshot) {
+        hint.textContent = mode === 'ONLY'
+          ? `تم تحديد ${selectedCodes.size} موظف — اضغط "إنشاء التقرير الشامل" لعرض بياناتهم.`
+          : 'سيتم عرض جميع الموظفين عند الضغط على "إنشاء التقرير الشامل".';
+        return;
+      }
       const total = masterReportSnapshot.employees.length;
       const included = getIncludedEmployees().length;
       if (mode === 'ALL') {
@@ -1081,10 +1132,17 @@
 
     function renderSelectorCheckboxes() {
       const listEl = document.getElementById('reportEmployeeCheckboxes');
-      if (!listEl || !masterReportSnapshot) return;
+      if (!listEl) return;
+
+      const sourceList = masterReportSnapshot?.employees || preloadedEmployees;
       const q = (document.getElementById('reportEmpSearch')?.value || '').trim().toLowerCase();
 
-      const items = masterReportSnapshot.employees.filter(emp => {
+      if (!sourceList.length) {
+        listEl.innerHTML = `<div style="grid-column:1/-1;font-size:12.5px;color:#64748b;">سيتم تحميل أسماء الموظفين تلقائياً عند الضغط على "إنشاء التقرير الشامل"، وبعدها يمكنك وضع علامة صح بجانب من تريد.</div>`;
+        return;
+      }
+
+      const items = sourceList.filter(emp => {
         if (!q) return true;
         return String(emp.employeeName || '').toLowerCase().includes(q) ||
           String(emp.employeeCode || '').toLowerCase().includes(q);
@@ -1116,9 +1174,16 @@
           ...rep,
           employees: rep.employees.slice()
         };
-        // افتراضياً تحديد الكل بحيث لو اختار "تضمين المحددين فقط" يقدر يلغي اللي مش عاوزه بسهولة
-        selectedCodes = new Set(masterReportSnapshot.employees.map(e => String(e.employeeCode)));
-        renderSelectorCheckboxes();
+
+        const modeSelect = document.getElementById('reportFilterMode');
+        if (preReportScope?.value === 'ONLY') {
+          if (modeSelect) modeSelect.value = 'ONLY';
+          renderSelectorCheckboxes();
+        } else {
+          if (modeSelect) modeSelect.value = 'ALL';
+          selectedCodes = new Set(masterReportSnapshot.employees.map(e => String(e.employeeCode)));
+          renderSelectorCheckboxes();
+        }
         applyFilterNow();
       }
     }
@@ -1138,7 +1203,13 @@
       sumObserver.observe(summaryEl, { attributes: true, attributeFilter: ['class', 'childList'], subtree: false });
     }
 
-    document.getElementById('reportFilterMode')?.addEventListener('change', applyFilterNow);
+    document.getElementById('reportFilterMode')?.addEventListener('change', () => {
+      if (preReportScope) {
+        preReportScope.value = document.getElementById('reportFilterMode').value === 'ALL' ? 'ALL' : 'ONLY';
+      }
+      applyFilterNow();
+      updateFilterHint();
+    });
     document.getElementById('reportEmpSearch')?.addEventListener('input', renderSelectorCheckboxes);
     document.getElementById('applyReportFilterBtn')?.addEventListener('click', applyFilterNow);
 
@@ -1148,20 +1219,24 @@
       const code = String(cb.dataset.code);
       if (cb.checked) selectedCodes.add(code);
       else selectedCodes.delete(code);
-      applyFilterNow();
+      if (masterReportSnapshot) applyFilterNow();
+      else updateFilterHint();
     });
 
     document.getElementById('selectAllReportEmpsBtn')?.addEventListener('click', () => {
-      if (!masterReportSnapshot) return;
-      selectedCodes = new Set(masterReportSnapshot.employees.map(e => String(e.employeeCode)));
+      const sourceList = masterReportSnapshot?.employees || preloadedEmployees;
+      if (!sourceList.length) return;
+      selectedCodes = new Set(sourceList.map(e => String(e.employeeCode)));
       renderSelectorCheckboxes();
-      applyFilterNow();
+      if (masterReportSnapshot) applyFilterNow();
+      else updateFilterHint();
     });
 
     document.getElementById('clearAllReportEmpsBtn')?.addEventListener('click', () => {
       selectedCodes.clear();
       renderSelectorCheckboxes();
-      applyFilterNow();
+      if (masterReportSnapshot) applyFilterNow();
+      else updateFilterHint();
     });
 
     /* =========================================
@@ -1183,7 +1258,6 @@
           return;
         }
 
-        // تحقق من أن الفلتر طُبّق فعلاً
         const mode = document.getElementById('reportFilterMode')?.value || 'ALL';
         if (mode === 'ONLY' && selectedCodes.size === 0) {
           if (typeof showReportMessage === 'function') {
