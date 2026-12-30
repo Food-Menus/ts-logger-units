@@ -1,4 +1,3 @@
-
 /* =========================================
    TS LOGGER - EMPLOYEE INVOICE
    Employee Search + All Employees Report
@@ -1674,10 +1673,8 @@ async function generateAllEmployeesReport() {
   $("exportAllReportBtn").disabled = true;
 
   try {
-    // تحميل الورديات مرة واحدة فقط.
     await loadShifts();
 
-    // استخدام نفس دوال تنظيف وحساب بيانات الموظف الواحد.
     allEmployeesReport = buildAllEmployeesReport(
       startDate,
       endDate,
@@ -1868,10 +1865,6 @@ async function exportAllEmployeesReport() {
 
     const usedNames = new Set();
 
-    /* -------------------------------------
-       SHEET 1: GENERAL SUMMARY
-    ------------------------------------- */
-
     const summarySheet = workbook.addWorksheet("التقرير العام", {
       views: [{ rightToLeft: true }],
       pageSetup: {
@@ -1986,10 +1979,6 @@ async function exportAllEmployeesReport() {
       };
       cell.border = excelBorder();
     });
-
-    /* -------------------------------------
-       SHEET 2+: EACH EMPLOYEE
-    ------------------------------------- */
 
     const employeeHeaders = [
       "التاريخ",
