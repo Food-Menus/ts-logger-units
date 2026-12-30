@@ -402,16 +402,17 @@
 
       const EXCEL_PROTECT_PASS = 'ts123';
 
-      function roundSalaryTo5Or10(value) {
+function roundSalaryTo5Or10(value) {
         const val = Number(value);
         if (!Number.isFinite(val)) return 0;
         const sign = val < 0 ? -1 : 1;
         const absVal = Math.abs(val);
         const base = Math.floor(absVal / 5) * 5;
-        const rem = absVal - base;
-        return sign * (rem >= 2.55 ? base + 5 : base);
+        const rem = Number((absVal - base).toFixed(6));
+        return sign * (rem >= 2.5 ? base + 5 : base);
       }
 
+      
       function formatHoursToClock(hoursValue) {
         const val = Number(hoursValue);
         if (!Number.isFinite(val) || val === 0) return '-';
@@ -1243,3 +1244,14 @@
   </footer>
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+roundSalaryTo5Or10
