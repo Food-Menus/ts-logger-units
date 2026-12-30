@@ -369,8 +369,12 @@
 
 
   <script src="../JavaScript/edit-shifts.js"></script>
-<script>window.AUTH_LOGIN_PATH = "login.html";</script>
+  
 <script src="../JavaScript/auth-guard.js"></script>
+<script>
+  window.tsRequireRole("admin", { showMessage: true, message: "سجل بحساب الأدمن" });
+</script>
+
 </body>
 </html>
 

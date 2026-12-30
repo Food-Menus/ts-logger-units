@@ -6,11 +6,27 @@ const AUTH_CONFIG = {
 
 const $ = id => document.getElementById(id);
 
+function normalizeRole(role) {
+  const r = String(role || "").trim().toLowerCase();
+  if (r === "admin") return "admin";
+  if (r === "staff" || r === "user") return "staff";
+  return "staff";
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   const existing = readSession();
   if (existing && existing.username) {
     window.location.replace(getNextUrl());
     return;
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  const msg = params.get("msg");
+  const reason = params.get("reason");
+  if (msg) {
+    showMessage(msg, "error");
+  } else if (reason === "forbidden") {
+    showMessage("سجل بحساب الأدمن", "error");
   }
 
   $("loginForm").addEventListener("submit", handleLogin);
@@ -30,24 +46,28 @@ function readSession() {
     const raw = localStorage.getItem(AUTH_CONFIG.SESSION_KEY);
     if (!raw) return null;
     const data = JSON.parse(raw);
-    if (!data || !data.expiresAt || Date.now() > Number(data.expiresAt)) {
+    if (!data || !data.username || !data.expiresAt || Date.now() > Number(data.expiresAt)) {
       localStorage.removeItem(AUTH_CONFIG.SESSION_KEY);
       return null;
     }
+    data.role = normalizeRole(data.role);
     return data;
   } catch {
+    localStorage.removeItem(AUTH_CONFIG.SESSION_KEY);
     return null;
   }
 }
 
 function showMessage(text, type = "error") {
   const box = $("message");
+  if (!box) return;
   box.textContent = text;
   box.className = `message ${type}`;
 }
 
 function hideMessage() {
   const box = $("message");
+  if (!box) return;
   box.textContent = "";
   box.className = "message hidden";
 }
@@ -91,7 +111,7 @@ async function handleLogin(event) {
     const sessionData = {
       username: result.user?.username || username,
       name: result.user?.name || username,
-      role: result.user?.role || "user",
+      role: normalizeRole(result.user?.role),
       token: result.token || "",
       expiresAt: Date.now() + 24 * 60 * 60 * 1000 // 24 ساعة
     };
