@@ -13,23 +13,46 @@ function normalizeRole(role) {
   return "staff";
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  const existing = readSession();
-  if (existing && existing.username) {
-    window.location.replace(getNextUrl());
-    return;
-  }
+function isAdminPagePath(path) {
+  const p = String(path || "").toLowerCase();
+  return (
+    p.includes("employees.html") ||
+    p.includes("edit-shifts.html") ||
+    p.includes("stats.html") ||
+    p.includes("/admin/")
+  );
+}
 
+document.addEventListener("DOMContentLoaded", () => {
   const params = new URLSearchParams(window.location.search);
   const msg = params.get("msg");
   const reason = params.get("reason");
-  if (msg) {
+  const nextUrl = getNextUrl();
+  const existing = readSession();
+
+  if (existing && existing.username) {
+    // منع حلقة التحويل (Redirect Loop) لو الحساب الحالي ستاف ويحاول دخول صفحة أدمن
+    if (reason === "forbidden" || (existing.role !== "admin" && isAdminPagePath(nextUrl))) {
+      showMessage(
+        msg || "هذا الحساب بصلاحية ستاف. سجل بحساب الأدمن للدخول إلى هذه الصفحة.",
+        "error"
+      );
+      const logoutBtn = document.querySelector("[data-ts-logout], #logoutBtn, .ts-logout-btn");
+      if (logoutBtn) logoutBtn.style.display = "";
+    } else {
+      window.location.replace(nextUrl);
+      return;
+    }
+  } else if (msg) {
     showMessage(msg, "error");
   } else if (reason === "forbidden") {
     showMessage("سجل بحساب الأدمن", "error");
   }
 
-  $("loginForm").addEventListener("submit", handleLogin);
+  const form = $("loginForm");
+  if (form) {
+    form.addEventListener("submit", handleLogin);
+  }
 });
 
 function getNextUrl() {
@@ -84,8 +107,9 @@ async function handleLogin(event) {
     return;
   }
 
-  $("loginBtn").disabled = true;
-  $("loginBtn").textContent = "جاري التحقق...";
+  const btn = $("loginBtn");
+  btn.disabled = true;
+  btn.textContent = "جاري التحقق...";
 
   try {
     const response = await fetch(AUTH_CONFIG.API_URL, {
@@ -119,11 +143,17 @@ async function handleLogin(event) {
     localStorage.setItem(AUTH_CONFIG.SESSION_KEY, JSON.stringify(sessionData));
 
     showMessage("تم تسجيل الدخول بنجاح، جاري التحويل...", "success");
-    window.location.replace(getNextUrl());
+
+    const targetUrl = getNextUrl();
+    if (sessionData.role !== "admin" && isAdminPagePath(targetUrl)) {
+      window.location.replace(AUTH_CONFIG.REDIRECT_AFTER_LOGIN);
+    } else {
+      window.location.replace(targetUrl);
+    }
   } catch (error) {
     showMessage(error.message || "تعذر تسجيل الدخول.", "error");
   } finally {
-    $("loginBtn").disabled = false;
-    $("loginBtn").textContent = "دخول";
+    btn.disabled = false;
+    btn.textContent = "دخول";
   }
 }
