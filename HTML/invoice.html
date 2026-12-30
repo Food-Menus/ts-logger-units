@@ -264,6 +264,35 @@
       </select>
     </div>
 
+    <div class="field" id="reportDropdownField" style="position: relative; min-width: 220px;">
+      <label>اختيار الموظفين</label>
+      <button
+        type="button"
+        id="reportEmployeesDropdownBtn"
+        class="btn btn-outline"
+        style="min-height: 40px; width: 100%; justify-content: space-between; display: flex; align-items: center; gap: 8px; background: #fff;"
+      >
+        <span id="reportDropdownLabel">كل الموظفين</span>
+        <span>▾</span>
+      </button>
+
+      <div
+        id="reportEmployeesDropdownMenu"
+        class="hidden"
+        style="position: absolute; top: 100%; right: 0; left: 0; z-index: 60; margin-top: 6px; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14); padding: 8px;"
+      >
+        <div style="display: flex; justify-content: space-between; gap: 6px; padding-bottom: 8px; margin-bottom: 6px; border-bottom: 1px solid #e2e8f0;">
+          <button type="button" class="small-btn" id="selectAllReportEmpsBtn">تحديد الكل</button>
+          <button type="button" class="small-btn" id="clearAllReportEmpsBtn">إلغاء الكل</button>
+          <button type="button" class="small-btn" id="closeReportDropdownBtn">تم</button>
+        </div>
+        <div
+          id="reportEmployeeCheckboxes"
+          style="display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow-y: auto;"
+        ></div>
+      </div>
+    </div>
+
     <button
       class="btn btn-primary"
       id="generateAllReportBtn"
@@ -586,8 +615,8 @@
         empName,
         startDate,
         endDate,
-        rows,       // مصفوفة كل صف يحتوي على 13 عنصر
-        totalsRow,  // مصفوفة الإجماليات (13 عنصر) أو null
+        rows,
+        totalsRow,
         attDays,
         absDays,
         hourlyRate,
@@ -600,7 +629,6 @@
         ws.getColumn(idx + 1).width = w;
       });
 
-      // الصف 1: التواريخ في المنتصف
       ws.getRow(1).height = 22;
       ws.mergeCells('D1:E1');
       ws.getCell('D1').value = 'من تاريخ :';
@@ -622,7 +650,6 @@
       ws.getCell('J1').font = fontStyle(11, false);
       ws.getCell('J1').alignment = { horizontal: 'center', vertical: 'middle' };
 
-      // الصف 2: اسم الموظف يميناً
       ws.getRow(2).height = 26;
       ws.mergeCells('A2:B2');
       ws.getCell('A2').value = 'الموظف :';
@@ -634,7 +661,6 @@
       ws.getCell('C2').font = fontStyle(14, true);
       ws.getCell('C2').alignment = { horizontal: 'right', vertical: 'middle' };
 
-      // الصف 3: رأس الجدول (13 عمود)
       const headerRow = ws.getRow(3);
       headerRow.height = 24;
       SLIP_HEADERS.forEach((hText, colIdx) => {
@@ -646,7 +672,6 @@
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } };
       });
 
-      // صفوف البيانات
       let rowNum = 4;
       rows.forEach(rVals => {
         const excelRow = ws.getRow(rowNum);
@@ -662,7 +687,6 @@
         rowNum++;
       });
 
-      // صف الإجماليات
       if (totalsRow && totalsRow.length === 13) {
         const footRow = ws.getRow(rowNum);
         footRow.height = 22;
@@ -677,7 +701,6 @@
         rowNum++;
       }
 
-      // ===== تأكيد وجود 6 صفوف على الأقل لمحاذاة الملخص الجانبي =====
       const minDataRows = 6;
       const currentDataRows = rows.length;
       if (currentDataRows < minDataRows) {
@@ -692,7 +715,6 @@
         }
       }
 
-      // ===== الملخص الجانبي (أعمدة N-P) بمحاذاة صفوف البيانات =====
       const SUMMARY_START_ROW = 4;
 
       const summaryItems = [
@@ -736,9 +758,9 @@
         }
       });
 
-      ws.getColumn(14).width = 18; // N
-      ws.getColumn(15).width = 10; // O
-      ws.getColumn(16).width = 12; // P
+      ws.getColumn(14).width = 18;
+      ws.getColumn(15).width = 10;
+      ws.getColumn(16).width = 12;
 
       await applyBasicReadOnlyProtection(ws);
     }
@@ -947,40 +969,14 @@
     });
 
     /* =========================================
-       ALL EMPLOYEES REPORT: PRE-SELECTION & FILTERING
+       ALL EMPLOYEES REPORT: DROPDOWN CHECKLIST
     ========================================= */
-    const reportPanel = document.getElementById('allEmployeesReportPanel');
     const summaryEl = document.getElementById('allReportSummary');
     const preReportScope = document.getElementById('preReportScope');
-
-    const selectorBox = document.createElement('div');
-    selectorBox.id = 'reportEmployeeSelectorBox';
-    selectorBox.className = 'hidden';
-    selectorBox.style.cssText = 'margin:16px 0;padding:14px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;';
-    selectorBox.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <strong style="font-size:13.5px;color:#1e3a8a;">تحديد الموظفين في التقرير:</strong>
-          <select id="reportFilterMode" style="min-height:36px;padding:4px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;">
-            <option value="ALL">عرض جميع الموظفين</option>
-            <option value="ONLY">تضمين المحددين فقط</option>
-            <option value="EXCLUDE">استثناء المحددين فقط</option>
-          </select>
-          <input type="search" id="reportEmpSearch" placeholder="ابحث بالاسم أو الكود..." style="min-height:36px;width:210px;padding:4px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;">
-          <button type="button" class="small-btn" id="applyReportFilterBtn">تطبيق الفلتر</button>
-        </div>
-        <div style="display:flex;gap:8px;">
-          <button type="button" class="small-btn" id="selectAllReportEmpsBtn">تحديد الكل</button>
-          <button type="button" class="small-btn" id="clearAllReportEmpsBtn">إلغاء الكل</button>
-        </div>
-      </div>
-      <div id="reportFilterHint" style="font-size:12px;color:#475569;margin-bottom:8px;"></div>
-      <div id="reportEmployeeCheckboxes" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;max-height:210px;overflow-y:auto;"></div>
-    `;
-
-    if (reportPanel && summaryEl) {
-      reportPanel.insertBefore(selectorBox, summaryEl);
-    }
+    const dropdownField = document.getElementById('reportDropdownField');
+    const dropdownBtn = document.getElementById('reportEmployeesDropdownBtn');
+    const dropdownMenu = document.getElementById('reportEmployeesDropdownMenu');
+    const dropdownLabel = document.getElementById('reportDropdownLabel');
 
     let masterReportSnapshot = null;
     let selectedCodes = new Set();
@@ -988,7 +984,6 @@
     let lastReportSignature = '';
     let preloadedEmployees = [];
 
-    // تحميل قائمة الموظفين مسبقاً عند اختيار "عدد معين" قبل عرض البيانات
     function loadAvailableEmployeesList() {
       const source =
         (Array.isArray(window.employees) && window.employees.length ? window.employees : null) ||
@@ -1002,7 +997,6 @@
           employeeName: String(e.employeeName ?? e.name ?? e.fullName ?? '')
         })).filter(e => e.employeeCode || e.employeeName);
       } else {
-        // كحل بديل: قراءة الأسماء من اقتراحات البحث إن وجدت في الصفحة
         const suggestionEls = document.querySelectorAll('#employeeSuggestions > div, #employeeSuggestions li');
         if (suggestionEls.length) {
           preloadedEmployees = Array.from(suggestionEls).map((el, i) => ({
@@ -1014,49 +1008,89 @@
       return preloadedEmployees;
     }
 
-    preReportScope?.addEventListener('change', () => {
-      const modeSelect = document.getElementById('reportFilterMode');
-      if (preReportScope.value === 'ONLY') {
-        if (modeSelect) modeSelect.value = 'ONLY';
+    function updateDropdownLabel() {
+      if (!dropdownLabel) return;
+      if (preReportScope?.value !== 'ONLY') {
+        dropdownLabel.textContent = 'كل الموظفين';
+        return;
+      }
+      if (!selectedCodes.size) {
+        dropdownLabel.textContent = 'اختر الموظفين...';
+      } else {
+        dropdownLabel.textContent = `محدد (${selectedCodes.size})`;
+      }
+    }
+
+    function renderSelectorCheckboxes() {
+      const listEl = document.getElementById('reportEmployeeCheckboxes');
+      if (!listEl) return;
+
+      const sourceList = masterReportSnapshot?.employees || preloadedEmployees;
+      if (!sourceList.length) {
+        listEl.innerHTML = `<div style="font-size:12px;color:#64748b;padding:6px;">ستظهر الأسماء هنا فور تحميل الموظفين أو إنشاء التقرير.</div>`;
+        updateDropdownLabel();
+        return;
+      }
+
+      listEl.innerHTML = sourceList.map(emp => {
+        const code = String(emp.employeeCode);
+        const checked = selectedCodes.has(code) ? 'checked' : '';
+        return `
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;padding:6px 8px;border-radius:6px;cursor:pointer;user-select:none;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
+            <input type="checkbox" class="report-emp-toggle" data-code="${escapeHtmlSafe(code)}" ${checked} style="width:16px;height:16px;min-height:auto;cursor:pointer;">
+            <span>${escapeHtmlSafe(emp.employeeName)}</span>
+          </label>
+        `;
+      }).join('');
+
+      updateDropdownLabel();
+    }
+
+    function toggleDropdown(forceState) {
+      if (!dropdownMenu) return;
+      const shouldOpen = typeof forceState === 'boolean'
+        ? forceState
+        : dropdownMenu.classList.contains('hidden');
+      if (shouldOpen) {
         loadAvailableEmployeesList();
         renderSelectorCheckboxes();
-        selectorBox.classList.remove('hidden');
-        updateFilterHint();
+        dropdownMenu.classList.remove('hidden');
       } else {
-        if (modeSelect) modeSelect.value = 'ALL';
-        selectorBox.classList.add('hidden');
+        dropdownMenu.classList.add('hidden');
+      }
+    }
+
+    preReportScope?.addEventListener('change', () => {
+      if (preReportScope.value === 'ONLY') {
+        toggleDropdown(true);
+      } else {
+        toggleDropdown(false);
         if (masterReportSnapshot) applyFilterNow();
+      }
+      updateDropdownLabel();
+    });
+
+    dropdownBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (preReportScope) preReportScope.value = 'ONLY';
+      toggleDropdown();
+    });
+
+    document.getElementById('closeReportDropdownBtn')?.addEventListener('click', () => {
+      toggleDropdown(false);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (dropdownField && !dropdownField.contains(e.target)) {
+        toggleDropdown(false);
       }
     });
 
     function getIncludedEmployees() {
       if (!masterReportSnapshot) return [];
-      const mode = document.getElementById('reportFilterMode')?.value || 'ALL';
       const all = masterReportSnapshot.employees;
-      if (mode === 'ALL') return all.slice();
-      if (mode === 'EXCLUDE') return all.filter(e => !selectedCodes.has(String(e.employeeCode)));
+      if (preReportScope?.value !== 'ONLY') return all.slice();
       return all.filter(e => selectedCodes.has(String(e.employeeCode)));
-    }
-
-    function updateFilterHint() {
-      const hint = document.getElementById('reportFilterHint');
-      if (!hint) return;
-      const mode = document.getElementById('reportFilterMode')?.value || 'ALL';
-      if (!masterReportSnapshot) {
-        hint.textContent = mode === 'ONLY'
-          ? `تم تحديد ${selectedCodes.size} موظف — اضغط "إنشاء التقرير الشامل" لعرض بياناتهم.`
-          : 'سيتم عرض جميع الموظفين عند الضغط على "إنشاء التقرير الشامل".';
-        return;
-      }
-      const total = masterReportSnapshot.employees.length;
-      const included = getIncludedEmployees().length;
-      if (mode === 'ALL') {
-        hint.textContent = `الوضع الحالي: عرض الكل (${included} من ${total}).`;
-      } else if (mode === 'EXCLUDE') {
-        hint.textContent = `الوضع الحالي: استبعاد ${selectedCodes.size} موظف — المعروض ${included} من ${total}.`;
-      } else {
-        hint.textContent = `الوضع الحالي: عرض المحددين فقط (${included} من ${total}).`;
-      }
     }
 
     function applyFilterNow() {
@@ -1124,42 +1158,10 @@
           ft[14].textContent = roundSalaryTo5Or10(totals.netSalary).toFixed(2);
         }
 
-        updateFilterHint();
+        updateDropdownLabel();
       } finally {
         isApplyingFilter = false;
       }
-    }
-
-    function renderSelectorCheckboxes() {
-      const listEl = document.getElementById('reportEmployeeCheckboxes');
-      if (!listEl) return;
-
-      const sourceList = masterReportSnapshot?.employees || preloadedEmployees;
-      const q = (document.getElementById('reportEmpSearch')?.value || '').trim().toLowerCase();
-
-      if (!sourceList.length) {
-        listEl.innerHTML = `<div style="grid-column:1/-1;font-size:12.5px;color:#64748b;">سيتم تحميل أسماء الموظفين تلقائياً عند الضغط على "إنشاء التقرير الشامل"، وبعدها يمكنك وضع علامة صح بجانب من تريد.</div>`;
-        return;
-      }
-
-      const items = sourceList.filter(emp => {
-        if (!q) return true;
-        return String(emp.employeeName || '').toLowerCase().includes(q) ||
-          String(emp.employeeCode || '').toLowerCase().includes(q);
-      });
-
-      listEl.innerHTML = items.map(emp => {
-        const code = String(emp.employeeCode);
-        const checked = selectedCodes.has(code) ? 'checked' : '';
-        return `
-          <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;background:#fff;padding:6px 8px;border:1px solid #e2e8f0;border-radius:6px;cursor:pointer;">
-            <input type="checkbox" class="report-emp-toggle" data-code="${escapeHtmlSafe(code)}" ${checked} style="width:15px;height:15px;min-height:auto;">
-            <span>${escapeHtmlSafe(emp.employeeName)} (${escapeHtmlSafe(code)})</span>
-          </label>
-        `;
-      }).join('');
-
-      selectorBox.classList.remove('hidden');
     }
 
     function captureNewReportIfReady() {
@@ -1175,20 +1177,16 @@
           employees: rep.employees.slice()
         };
 
-        const modeSelect = document.getElementById('reportFilterMode');
-        if (preReportScope?.value === 'ONLY') {
-          if (modeSelect) modeSelect.value = 'ONLY';
-          renderSelectorCheckboxes();
-        } else {
-          if (modeSelect) modeSelect.value = 'ALL';
+        if (preReportScope?.value !== 'ONLY') {
           selectedCodes = new Set(masterReportSnapshot.employees.map(e => String(e.employeeCode)));
-          renderSelectorCheckboxes();
         }
+        renderSelectorCheckboxes();
         applyFilterNow();
       }
     }
 
     document.getElementById('generateAllReportBtn')?.addEventListener('click', () => {
+      toggleDropdown(false);
       lastReportSignature = '';
       setTimeout(captureNewReportIfReady, 400);
       setTimeout(captureNewReportIfReady, 1200);
@@ -1203,24 +1201,14 @@
       sumObserver.observe(summaryEl, { attributes: true, attributeFilter: ['class', 'childList'], subtree: false });
     }
 
-    document.getElementById('reportFilterMode')?.addEventListener('change', () => {
-      if (preReportScope) {
-        preReportScope.value = document.getElementById('reportFilterMode').value === 'ALL' ? 'ALL' : 'ONLY';
-      }
-      applyFilterNow();
-      updateFilterHint();
-    });
-    document.getElementById('reportEmpSearch')?.addEventListener('input', renderSelectorCheckboxes);
-    document.getElementById('applyReportFilterBtn')?.addEventListener('click', applyFilterNow);
-
     document.addEventListener('change', event => {
       const cb = event.target.closest('.report-emp-toggle');
       if (!cb) return;
       const code = String(cb.dataset.code);
       if (cb.checked) selectedCodes.add(code);
       else selectedCodes.delete(code);
+      updateDropdownLabel();
       if (masterReportSnapshot) applyFilterNow();
-      else updateFilterHint();
     });
 
     document.getElementById('selectAllReportEmpsBtn')?.addEventListener('click', () => {
@@ -1229,14 +1217,12 @@
       selectedCodes = new Set(sourceList.map(e => String(e.employeeCode)));
       renderSelectorCheckboxes();
       if (masterReportSnapshot) applyFilterNow();
-      else updateFilterHint();
     });
 
     document.getElementById('clearAllReportEmpsBtn')?.addEventListener('click', () => {
       selectedCodes.clear();
       renderSelectorCheckboxes();
       if (masterReportSnapshot) applyFilterNow();
-      else updateFilterHint();
     });
 
     /* =========================================
@@ -1258,12 +1244,11 @@
           return;
         }
 
-        const mode = document.getElementById('reportFilterMode')?.value || 'ALL';
-        if (mode === 'ONLY' && selectedCodes.size === 0) {
+        if (preReportScope?.value === 'ONLY' && selectedCodes.size === 0) {
           if (typeof showReportMessage === 'function') {
-            showReportMessage('لم تحدد أي موظفين. اختر موظفين أو غيّر وضع الفلتر إلى "عرض جميع الموظفين".', 'error');
+            showReportMessage('لم تحدد أي موظفين. اختر موظفين أو غيّر النطاق إلى "كل الموظفين".', 'error');
           } else {
-            alert('لم تحدد أي موظفين. اختر موظفين أو غيّر وضع الفلتر إلى "عرض جميع الموظفين".');
+            alert('لم تحدد أي موظفين. اختر موظفين أو غيّر النطاق إلى "كل الموظفين".');
           }
           return;
         }
@@ -1281,7 +1266,6 @@
           const wb = new ExcelJS.Workbook();
           const usedNames = new Set();
 
-          // 1) شيت التقرير العام للموظفين المحددين فقط
           const summarySheet = wb.addWorksheet('التقرير العام', {
             views: [{ rightToLeft: true }],
             pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
@@ -1372,7 +1356,6 @@
 
           await applyBasicReadOnlyProtection(summarySheet);
 
-          // 2) شيت منفصل لكل موظف مختار مطابق تماماً لتصميم وأبعاد النموذج المرجعي
           for (const emp of report.employees) {
             const sheetName = safeSheetName(`${emp.employeeName}_${emp.employeeCode}`, usedNames);
             const ws = wb.addWorksheet(sheetName, {
