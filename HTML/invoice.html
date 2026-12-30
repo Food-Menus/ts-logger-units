@@ -772,11 +772,9 @@ function roundSalaryTo5Or10(value) {
         });
 
         const netEl = document.getElementById('netSalary');
-        if (netEl && window.currentInvoice && window.currentInvoice.totals) {
-          const rawNet = Number(window.currentInvoice.totals.netSalary || 0);
-          const roundedNet = roundSalaryTo5Or10(rawNet);
-          netEl.textContent = roundedNet.toFixed(2);
-          netEl.title = `الصافي الدقيق قبل التقريب: ${rawNet.toFixed(2)}`;
+        if (netEl) {
+          const rawNet = window.currentInvoice?.totals?.netSalary ?? parseNumeric(netEl.textContent);
+          netEl.textContent = `${roundSalaryTo5Or10(rawNet).toFixed(2)} جنيه`;
         }
 
         const absEl = document.getElementById('absentDays');
@@ -1254,3 +1252,4 @@ function roundSalaryTo5Or10(value) {
 
 
 
+formatSlipTable
